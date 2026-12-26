@@ -169,6 +169,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             waitingForWakeWord = false
             val command = normalized.substringAfter(wake, "").trim()
             if (command.isNotBlank()) {
+                waitingForWakeWord = true
                 handleCommand(command)
             } else {
                 waitingForCommand = true
