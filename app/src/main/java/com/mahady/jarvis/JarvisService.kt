@@ -1,0 +1,350 @@
+package com.mahady.jarvis
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.AlarmClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import kotlin.concurrent.thread
+
+class JarvisService : Service(), TextToSpeech.OnInitListener {
+    companion object {
+        const val ACTION_START = "com.mahady.jarvis.START"
+        const val ACTION_STOP = "com.mahady.jarvis.STOP"
+        private const val CHANNEL_ID = "jarvis_voice_assistant"
+        private const val NOTIFICATION_ID = 4101
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private lateinit var tts: TextToSpeech
+    private var active = false
+    private var waitingForWakeWord = true
+    private var waitingForCommand = false
+    private var listening = false
+    private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
+    private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        tts = TextToSpeech(this, this)
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (active) handler.postDelayed({ startListening() }, 600)
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (active) handler.postDelayed({ startListening() }, 900)
+            }
+        })
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopAssistant()
+            return START_NOT_STICKY
+        }
+        if (!active) {
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            active = true
+            waitingForWakeWord = true
+            startListening()
+        }
+        return START_STICKY
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "Jarvis voice assistant", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Keeps Hey Jarvis voice detection active"
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this, 2, Intent(this, JarvisService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Jarvis সক্রিয়")
+            .setContentText("বলুন: Hey Jarvis — ফোনের স্ক্রিন বন্ধ থাকলেও চেষ্টা করবে")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "বন্ধ করুন", stopIntent)
+        return builder.build()
+    }
+
+    private fun startListening() {
+        if (!active || listening) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak("এই ফোনে ভয়েস রিকগনিশন পাওয়া যাচ্ছে না।")
+            return
+        }
+        try {
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+                    sr.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) { listening = true }
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() { listening = false }
+                        override fun onError(error: Int) {
+                            listening = false
+                            if (active) handler.postDelayed({ startListening() }, 1000)
+                        }
+                        override fun onResults(results: Bundle?) {
+                            listening = false
+                            val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull().orEmpty()
+                            processWords(words)
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                }
+            }
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            listening = true
+            recognizer?.startListening(speechIntent)
+        } catch (_: Exception) {
+            listening = false
+            if (active) handler.postDelayed({ startListening() }, 1500)
+        }
+    }
+
+    private fun processWords(words: String) {
+        if (!active) return
+        if (words.isBlank()) {
+            handler.postDelayed({ startListening() }, 400)
+            return
+        }
+        val normalized = words.lowercase(Locale.ROOT)
+        if (waitingForWakeWord) {
+            val wakeWords = listOf("hey jarvis", "হেই জার্ভিস", "হে জার্ভিস", "হে জারভিস", "হেই জারভিস", "জার্ভিস")
+            val wake = wakeWords.firstOrNull { normalized.contains(it) }
+            if (wake == null) {
+                handler.postDelayed({ startListening() }, 350)
+                return
+            }
+            waitingForWakeWord = false
+            val command = normalized.substringAfter(wake, "").trim()
+            if (command.isNotBlank()) {
+                handleCommand(command)
+            } else {
+                waitingForCommand = true
+                speak("জি, বলুন।")
+            }
+        } else {
+            waitingForWakeWord = true
+            waitingForCommand = false
+            handleCommand(words)
+        }
+    }
+
+    private fun handleCommand(raw: String) {
+        val command = raw.trim()
+        val c = command.lowercase(Locale.ROOT)
+        when {
+            c.contains("সময়") || c.contains("সময়") || c.contains("time") -> {
+                val now = java.text.SimpleDateFormat("hh:mm a", Locale("bn", "BD")).format(java.util.Date())
+                speak("এখন সময় $now")
+            }
+            c.contains("ভলিউম বাড়াও") || c.contains("ভলিউম বাড়াও") || c.contains("volume up") || c.contains("শব্দ বাড়াও") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                speak("ভলিউম বাড়িয়েছি")
+            }
+            c.contains("ভলিউম কমাও") || c.contains("volume down") || c.contains("শব্দ কমাও") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                speak("ভলিউম কমিয়েছি")
+            }
+            c.startsWith("কল ") || c.startsWith("call ") || c.startsWith("ডায়াল ") || c.startsWith("ডায়াল ") -> {
+                val number = command.substringAfter(' ').filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
+                if (number.isBlank()) speak("ফোন নম্বরটি আবার বলুন।")
+                else {
+                    speak("ডায়ালার খুলছি")
+                    handler.postDelayed({
+                        val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(dial)
+                    }, 700)
+                }
+            }
+            c.startsWith("মেসেজ ") || c.startsWith("message ") || c.startsWith("sms ") -> {
+                val text = command.substringAfter(' ').trim()
+                val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+                    .putExtra("sms_body", text)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                speak("মেসেজ লেখার অ্যাপ খুলছি। পাঠানোর আগে দেখে নিন।")
+                handler.postDelayed({ startActivity(sms) }, 700)
+            }
+            c.contains("অ্যালার্ম") || c.contains("alarm") -> setAlarmFromCommand(command)
+            c.contains("সেটিং") || c.contains("settings") -> openSystemPage(android.provider.Settings.ACTION_SETTINGS, "সেটিংস খুলছি")
+            c.contains("ওয়াইফাই") || c.contains("ওয়াইফাই") || c.contains("wifi") -> openSystemPage(android.provider.Settings.ACTION_WIFI_SETTINGS, "ওয়াইফাই সেটিংস খুলছি")
+            c.contains("ব্লুটুথ") || c.contains("bluetooth") -> openSystemPage(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, "ব্লুটুথ সেটিংস খুলছি")
+            c.contains("ইউটিউব") || c.contains("youtube") -> openApp("com.google.android.youtube", "ইউটিউব")
+            c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp") -> openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
+            c.contains("ফেসবুক") || c.contains("facebook") -> openApp("com.facebook.katana", "ফেসবুক")
+            c.contains("ক্রোম") || c.contains("chrome") -> openApp("com.android.chrome", "ক্রোম")
+            c.contains("ক্যামেরা") || c.contains("camera") -> openApp("com.android.camera2", "ক্যামেরা")
+            c.contains("গুগল") || c.contains("google") || c.contains("সার্চ") -> {
+                speak("গুগল খুলছি")
+                handler.postDelayed({ openUrl("https://www.google.com") }, 700)
+            }
+            else -> askJarvisAI(command)
+        }
+    }
+
+    private fun setAlarmFromCommand(command: String) {
+        val match = Regex("(\\d{1,2})[:.](\\d{2})").find(command)
+        if (match == null) {
+            speak("অ্যালার্মের সময়টি বলুন। যেমন সকাল ৭টা ৩০ মিনিট।")
+            return
+        }
+        val hour = match.groupValues[1].toIntOrNull() ?: return
+        val minute = match.groupValues[2].toIntOrNull() ?: return
+        if (hour !in 0..23 || minute !in 0..59) {
+            speak("সময়টি সঠিক নয়।")
+            return
+        }
+        val alarm = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis Alarm")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        speak("অ্যালার্ম সেট করার স্ক্রিন খুলছি")
+        handler.postDelayed({ startActivity(alarm) }, 700)
+    }
+
+    private fun openSystemPage(action: String, message: String) {
+        speak(message)
+        handler.postDelayed({
+            try { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: Exception) { speak("সেটিংস খোলা যায়নি।") }
+        }, 700)
+    }
+
+    private fun openApp(packageName: String, label: String) {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        if (launch == null) {
+            speak("$label অ্যাপটি ফোনে পাওয়া যায়নি।")
+            return
+        }
+        speak("$label খুলছি")
+        handler.postDelayed({ launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch) }, 700)
+    }
+
+    private fun openUrl(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (_: Exception) { speak("লিংক খোলা যায়নি।") }
+    }
+
+    private fun askJarvisAI(message: String) {
+        speak("একটু ভাবছি")
+        thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(jarvisFunctionUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", supabasePublishableKey)
+                }
+                val body = JSONObject().put("message", message).toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream.bufferedReader().use { it.readText() }
+                val json = JSONObject(responseText)
+                if (code !in 200..299) throw Exception(json.optString("error", "সার্ভার থেকে উত্তর পাওয়া যায়নি।"))
+                val reply = json.optString("reply", "দুঃখিত, উত্তর পাওয়া যায়নি।")
+                handler.post { speak(reply) }
+            } catch (e: Exception) {
+                handler.post { speak("দুঃখিত, ${e.message ?: "সংযোগে সমস্যা হয়েছে।"}") }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun speak(message: String) {
+        if (::tts.isInitialized) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+    }
+
+    private fun stopAssistant() {
+        active = false
+        listening = false
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+        if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts.setLanguage(Locale("bn", "BD"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale("en", "US"))
+            }
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep the foreground voice assistant alive when the app is swiped away.
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        active = false
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.destroy() } catch (_: Exception) {}
+        if (::tts.isInitialized) tts.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
