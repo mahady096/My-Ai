@@ -42,6 +42,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var waitingForCommand = false
     private var listening = false
     private var recognitionWatchdog: Runnable? = null
+    private var processingCommand = false
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
     private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
 
@@ -52,11 +55,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                if (active) handler.postDelayed({ startListening() }, 600)
+                if (active && !processingCommand) handler.postDelayed({ startListening() }, 600)
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                if (active) handler.postDelayed({ startListening() }, 900)
+                if (active && !processingCommand) handler.postDelayed({ startListening() }, 900)
             }
         })
     }
@@ -109,7 +112,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startListening() {
-        if (!active || listening) return
+        if (!active || listening || processingCommand) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             speak("এই ফোনে ভয়েস রিকগনিশন পাওয়া যাচ্ছে না।")
             return
@@ -196,6 +199,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val normalized = words.lowercase(Locale.ROOT)
+            .replace(Regex("[.,!?;:।]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
         if (waitingForWakeWord) {
             val wakeWords = listOf("hey jarvis", "হেই জার্ভিস", "হে জার্ভিস", "হে জারভিস", "হেই জারভিস", "জার্ভিস")
             val wake = wakeWords.firstOrNull { normalized.contains(it) }
@@ -321,6 +327,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun askJarvisAI(message: String) {
+        if (processingCommand) return
+        processingCommand = true
         speak("একটু ভাবছি")
         thread {
             var connection: HttpURLConnection? = null
@@ -341,9 +349,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val json = JSONObject(responseText)
                 if (code !in 200..299) throw Exception(json.optString("error", "সার্ভার থেকে উত্তর পাওয়া যায়নি।"))
                 val reply = json.optString("reply", "দুঃখিত, উত্তর পাওয়া যায়নি।")
-                handler.post { speak(reply) }
+                handler.post {
+                    processingCommand = false
+                    speak(reply)
+                }
             } catch (e: Exception) {
-                handler.post { speak("দুঃখিত, ${e.message ?: "সংযোগে সমস্যা হয়েছে।"}") }
+                handler.post {
+                    processingCommand = false
+                    speak("দুঃখিত, ${e.message ?: "সংযোগে সমস্যা হয়েছে।"}")
+                }
             } finally {
                 connection?.disconnect()
             }
@@ -352,13 +366,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String) {
         updateNotification(message)
-        if (::tts.isInitialized) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
-        else if (active) handler.postDelayed({ startListening() }, 1200)
+        if (::tts.isInitialized && ttsReady) {
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        } else {
+            pendingSpeech = message
+        }
     }
 
     private fun stopAssistant() {
         active = false
         listening = false
+        processingCommand = false
+        ttsReady = false
+        pendingSpeech = null
         handler.removeCallbacksAndMessages(null)
         recognitionWatchdog?.let { handler.removeCallbacks(it) }
         resetRecognizer()
@@ -373,6 +393,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts.setLanguage(Locale("en", "US"))
             }
+            ttsReady = true
+            pendingSpeech?.let {
+                pendingSpeech = null
+                speak(it)
+            }
         }
     }
 
@@ -383,6 +408,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         active = false
+        processingCommand = false
         handler.removeCallbacksAndMessages(null)
         recognitionWatchdog?.let { handler.removeCallbacks(it) }
         try { recognizer?.destroy() } catch (_: Exception) {}
