@@ -41,6 +41,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var waitingForWakeWord = true
     private var waitingForCommand = false
     private var listening = false
+    private var recognitionWatchdog: Runnable? = null
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
     private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
 
@@ -87,7 +88,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(message: String = "বলুন: Hey Jarvis"): Notification {
         val openApp = PendingIntent.getActivity(
             this, 1, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -100,7 +101,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Jarvis সক্রিয়")
-            .setContentText("বলুন: Hey Jarvis — ফোনের স্ক্রিন বন্ধ থাকলেও চেষ্টা করবে")
+            .setContentText(message)
             .setContentIntent(openApp)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "বন্ধ করুন", stopIntent)
@@ -117,19 +118,31 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (recognizer == null) {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
                     sr.setRecognitionListener(object : RecognitionListener {
-                        override fun onReadyForSpeech(params: Bundle?) { listening = true }
-                        override fun onBeginningOfSpeech() {}
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            listening = true
+                            updateNotification("মাইক্রোফোন চালু — Hey Jarvis বলুন")
+                        }
+                        override fun onBeginningOfSpeech() {
+                            updateNotification("আপনার কথা শুনছি...")
+                        }
                         override fun onRmsChanged(rmsdB: Float) {}
                         override fun onBufferReceived(buffer: ByteArray?) {}
-                        override fun onEndOfSpeech() { listening = false }
+                        override fun onEndOfSpeech() {
+                            updateNotification("কথা শনাক্ত করছি...")
+                        }
                         override fun onError(error: Int) {
                             listening = false
-                            if (active) handler.postDelayed({ startListening() }, 1000)
+                            recognitionWatchdog?.let { handler.removeCallbacks(it) }
+                            updateNotification("ভয়েস ত্রুটি ($error) — আবার চেষ্টা করছি")
+                            resetRecognizer()
+                            if (active) handler.postDelayed({ startListening() }, 1200)
                         }
                         override fun onResults(results: Bundle?) {
                             listening = false
+                            recognitionWatchdog?.let { handler.removeCallbacks(it) }
                             val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                                 ?.firstOrNull().orEmpty()
+                            updateNotification(if (words.isBlank()) "কথা বোঝা যায়নি — আবার শুনছি" else "শোনা গেছে: $words")
                             processWords(words)
                         }
                         override fun onPartialResults(partialResults: Bundle?) {}
@@ -142,14 +155,38 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             }
             listening = true
             recognizer?.startListening(speechIntent)
-        } catch (_: Exception) {
+            recognitionWatchdog?.let { handler.removeCallbacks(it) }
+            recognitionWatchdog = Runnable {
+                if (active && listening) {
+                    listening = false
+                    updateNotification("শোনার সময় শেষ — আবার চেষ্টা করছি")
+                    resetRecognizer()
+                    startListening()
+                }
+            }
+            handler.postDelayed(recognitionWatchdog!!, 18000)
+        } catch (e: Exception) {
             listening = false
+            updateNotification("শুরু করতে সমস্যা: ${e.javaClass.simpleName}")
+            resetRecognizer()
             if (active) handler.postDelayed({ startListening() }, 1500)
         }
+    }
+
+    private fun updateNotification(message: String) {
+        if (!active) return
+        val notification = buildNotification(message)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun resetRecognizer() {
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
     }
 
     private fun processWords(words: String) {
@@ -163,10 +200,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val wakeWords = listOf("hey jarvis", "হেই জার্ভিস", "হে জার্ভিস", "হে জারভিস", "হেই জারভিস", "জার্ভিস")
             val wake = wakeWords.firstOrNull { normalized.contains(it) }
             if (wake == null) {
+                updateNotification("শোনা গেছে: $words — Hey Jarvis বলুন")
                 handler.postDelayed({ startListening() }, 350)
                 return
             }
             waitingForWakeWord = false
+            updateNotification("জি, শুনছি...")
             val command = normalized.substringAfter(wake, "").trim()
             if (command.isNotBlank()) {
                 waitingForWakeWord = true
@@ -178,6 +217,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         } else {
             waitingForWakeWord = true
             waitingForCommand = false
+            updateNotification("কমান্ড পেয়েছি: $words")
             handleCommand(words)
         }
     }
@@ -311,15 +351,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
+        updateNotification(message)
         if (::tts.isInitialized) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        else if (active) handler.postDelayed({ startListening() }, 1200)
     }
 
     private fun stopAssistant() {
         active = false
         listening = false
         handler.removeCallbacksAndMessages(null)
-        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
-        recognizer = null
+        recognitionWatchdog?.let { handler.removeCallbacks(it) }
+        resetRecognizer()
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -342,6 +384,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         active = false
         handler.removeCallbacksAndMessages(null)
+        recognitionWatchdog?.let { handler.removeCallbacks(it) }
         try { recognizer?.destroy() } catch (_: Exception) {}
         if (::tts.isInitialized) tts.shutdown()
         super.onDestroy()
