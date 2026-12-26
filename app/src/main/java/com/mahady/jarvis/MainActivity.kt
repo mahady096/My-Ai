@@ -12,13 +12,23 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
+import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var status: TextView
     private lateinit var heard: TextView
     private lateinit var tts: TextToSpeech
+    private lateinit var mic: Button
     private val requestAudio = 41
+
+    // Supabase publishable key (public client key, not the Gemini secret).
+    private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
+    private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +60,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 32)
         }
-        val mic = Button(this).apply {
+        mic = Button(this).apply {
             text = "🎙 কথা বলুন"
             textSize = 20f
             setOnClickListener { startListening() }
@@ -89,8 +99,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 42 && resultCode == RESULT_OK) {
             val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            heard.text = "আপনি বলেছেন: $words"
-            handleCommand(words)
+            if (words.isNotBlank()) {
+                heard.text = "আপনি বলেছেন: $words"
+                handleCommand(words)
+            }
         }
     }
 
@@ -113,7 +125,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val now = java.text.SimpleDateFormat("hh:mm a", Locale("bn", "BD")).format(java.util.Date())
                 speak("এখন সময় $now")
             }
-            else -> speak("আপনার কথা বুঝেছি: $command। এই কাজটি এখনো শেখানো হয়নি।")
+            else -> askJarvisAI(command)
+        }
+    }
+
+    private fun askJarvisAI(message: String) {
+        status.text = "Jarvis ভাবছে..."
+        mic.isEnabled = false
+        thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(jarvisFunctionUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", supabasePublishableKey)
+                }
+                val body = JSONObject().put("message", message).toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream.bufferedReader().use { it.readText() }
+                val json = JSONObject(responseText)
+                if (code !in 200..299) {
+                    throw Exception(json.optString("error", "সার্ভার থেকে উত্তর পাওয়া যায়নি।"))
+                }
+                val reply = json.optString("reply", "দুঃখিত, উত্তর পাওয়া যায়নি।")
+                runOnUiThread { speak(reply) }
+            } catch (e: Exception) {
+                val messageText = e.message ?: "ইন্টারনেট বা সার্ভার সংযোগে সমস্যা হয়েছে।"
+                runOnUiThread { speak("দুঃখিত, $messageText") }
+            } finally {
+                connection?.disconnect()
+                runOnUiThread { mic.isEnabled = true }
+            }
         }
     }
 
