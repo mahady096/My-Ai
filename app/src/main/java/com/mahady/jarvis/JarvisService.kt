@@ -40,6 +40,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var active = false
     private var waitingForWakeWord = true
     private var waitingForCommand = false
+    // After one wake word, accept follow-up commands until a listening timeout.
+    private var conversationMode = false
     private var listening = false
     private var recognitionWatchdog: Runnable? = null
     private var processingCommand = false
@@ -135,6 +137,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         }
                         override fun onError(error: Int) {
                             listening = false
+                            if (conversationMode) {
+                                conversationMode = false
+                                waitingForWakeWord = true
+                                waitingForCommand = false
+                                updateNotification("কথোপকথন শেষ — আবার Hey Jarvis বলুন")
+                            }
                             recognitionWatchdog?.let { handler.removeCallbacks(it) }
                             updateNotification("ভয়েস ত্রুটি ($error) — আবার চেষ্টা করছি")
                             resetRecognizer()
@@ -167,7 +175,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             recognitionWatchdog = Runnable {
                 if (active && listening) {
                     listening = false
-                    updateNotification("শোনার সময় শেষ — আবার চেষ্টা করছি")
+                    conversationMode = false
+                    waitingForWakeWord = true
+                    waitingForCommand = false
+                    updateNotification("কথোপকথনের সময় শেষ — আবার Hey Jarvis বলুন")
                     resetRecognizer()
                     startListening()
                 }
@@ -202,6 +213,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .replace(Regex("[.,!?;:।]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+        if (conversationMode && !waitingForWakeWord) {
+            updateNotification("পরের কমান্ড পেয়েছি: $words")
+            waitingForCommand = false
+            handleCommand(normalized)
+            return
+        }
         if (waitingForWakeWord) {
             val wakeWords = listOf("hey jarvis", "hi jarvis", "হেয় জার্ভিস", "হেয় জারভিস", "হেয় সার্ভিস", "হায় জার্ভিস", "হায় জারভিস", "হায় সার্ভিস", "হাই জার্ভিস", "হাই জারভিস", "হাই সার্ভিস", "হেই জার্ভিস", "হেই জারভিস", "হেই সার্ভিস", "হে জার্ভিস", "হে জারভিস", "হে সার্ভিস", "জার্ভিস", "সার্ভিস")
             val wake = wakeWords.firstOrNull { normalized.contains(it) }
@@ -211,6 +228,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 return
             }
             waitingForWakeWord = false
+            conversationMode = true
             updateNotification("জি, শুনছি...")
             val command = normalized.substringAfter(wake, "").trim()
             if (command.isNotBlank()) {
@@ -377,6 +395,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         active = false
         listening = false
         processingCommand = false
+        conversationMode = false
+        waitingForWakeWord = true
+        waitingForCommand = false
         ttsReady = false
         pendingSpeech = null
         handler.removeCallbacksAndMessages(null)
@@ -409,6 +430,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         active = false
         processingCommand = false
+        conversationMode = false
         handler.removeCallbacksAndMessages(null)
         recognitionWatchdog?.let { handler.removeCallbacks(it) }
         try { recognizer?.destroy() } catch (_: Exception) {}
