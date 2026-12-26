@@ -6,13 +6,17 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -24,6 +28,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var heard: TextView
     private lateinit var tts: TextToSpeech
     private lateinit var mic: Button
+    private lateinit var handsFreeButton: Button
+    private var recognizer: SpeechRecognizer? = null
+    private var handsFree = false
+    private var waitingForWakeWord = true
+    private var recognitionRunning = false
+    private val handler = Handler(Looper.getMainLooper())
     private val requestAudio = 41
 
     // Supabase publishable key (public client key, not the Gemini secret).
@@ -47,23 +57,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "আমি প্রস্তুত। কথা বলতে মাইক্রোফোন চাপুন।"
+            text = "আমি প্রস্তুত।"
             textSize = 18f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 32, 0, 24)
         }
         heard = TextView(this).apply {
-            text = "আপনার নির্দেশ এখানে দেখা যাবে"
+            text = "হ্যান্ডস-ফ্রি চালু করলে বলুন: Hey Jarvis"
             textSize = 16f
             setTextColor(0xFFB8C7D9.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 32)
+            setPadding(0, 8, 0, 24)
+        }
+        handsFreeButton = Button(this).apply {
+            text = "🎧 Hey Jarvis চালু করুন"
+            textSize = 18f
+            setOnClickListener { toggleHandsFree() }
         }
         mic = Button(this).apply {
-            text = "🎙 কথা বলুন"
-            textSize = 20f
-            setOnClickListener { startListening() }
+            text = "🎙 একবার কথা বলুন"
+            textSize = 18f
+            setOnClickListener { startListeningOnce() }
         }
         val settings = Button(this).apply {
             text = "ফোনের Settings খুলুন"
@@ -72,13 +87,139 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(title)
         root.addView(status)
         root.addView(heard)
+        root.addView(handsFreeButton)
         root.addView(mic)
         root.addView(settings)
         setContentView(root)
+
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (handsFree) handler.postDelayed({ startContinuousRecognition() }, 500)
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (handsFree) handler.postDelayed({ startContinuousRecognition() }, 700)
+            }
+        })
     }
 
-    private fun startListening() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+    private fun hasAudioPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun toggleHandsFree() {
+        if (handsFree) {
+            stopHandsFree()
+            return
+        }
+        if (!hasAudioPermission()) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestAudio)
+            return
+        }
+        startHandsFree()
+    }
+
+    private fun startHandsFree() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "এই ফোনে Speech Recognition পাওয়া যাচ্ছে না।"
+            return
+        }
+        handsFree = true
+        waitingForWakeWord = true
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        handsFreeButton.text = "⏹ Hey Jarvis বন্ধ করুন"
+        mic.isEnabled = false
+        status.text = "আমি শুনছি। বলুন: Hey Jarvis"
+        heard.text = "অ্যাপ খোলা ও স্ক্রিন চালু রাখুন"
+        startContinuousRecognition()
+    }
+
+    private fun stopHandsFree() {
+        handsFree = false
+        recognitionRunning = false
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        handsFreeButton.text = "🎧 Hey Jarvis চালু করুন"
+        mic.isEnabled = true
+        status.text = "হ্যান্ডস-ফ্রি বন্ধ আছে।"
+    }
+
+    private fun startContinuousRecognition() {
+        if (!handsFree || isFinishing || recognitionRunning) return
+        try {
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+                    sr.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            recognitionRunning = true
+                            status.text = if (waitingForWakeWord) "Hey Jarvis বলার অপেক্ষায়..." else "জি, বলুন..."
+                        }
+                        override fun onBeginningOfSpeech() { status.text = "শুনছি..." }
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() { recognitionRunning = false }
+                        override fun onError(error: Int) {
+                            recognitionRunning = false
+                            if (handsFree) handler.postDelayed({ startContinuousRecognition() }, 900)
+                        }
+                        override fun onResults(results: Bundle?) {
+                            recognitionRunning = false
+                            val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull().orEmpty()
+                            processHandsFreeWords(words)
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                }
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            recognitionRunning = true
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            recognitionRunning = false
+            if (handsFree) handler.postDelayed({ startContinuousRecognition() }, 1500)
+        }
+    }
+
+    private fun processHandsFreeWords(words: String) {
+        if (!handsFree) return
+        if (words.isBlank()) {
+            handler.postDelayed({ startContinuousRecognition() }, 500)
+            return
+        }
+        heard.text = "শোনা গেছে: $words"
+        val normalized = words.lowercase(Locale.ROOT)
+        val wakeWords = listOf("hey jarvis", "হেই জার্ভিস", "হে জার্ভিস", "হে জারভিস", "হেই জারভিস", "জার্ভিস")
+        val wake = wakeWords.firstOrNull { normalized.contains(it) }
+        if (waitingForWakeWord) {
+            if (wake != null) {
+                waitingForWakeWord = false
+                val command = normalized.substringAfter(wake, "").trim()
+                if (command.isNotBlank()) {
+                    handleCommand(command)
+                } else {
+                    speak("জি, বলুন।")
+                }
+            } else {
+                handler.postDelayed({ startContinuousRecognition() }, 350)
+            }
+        } else {
+            waitingForWakeWord = true
+            handleCommand(words)
+        }
+    }
+
+    private fun startListeningOnce() {
+        if (!hasAudioPermission()) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestAudio)
             return
         }
@@ -87,10 +228,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "আপনার নির্দেশ বলুন")
         }
-        try {
-            startActivityForResult(intent, 42)
-        } catch (_: Exception) {
-            speak("দুঃখিত, এই ফোনে ভয়েস রিকগনিশন পাওয়া যাচ্ছে না।")
+        try { startActivityForResult(intent, 42) }
+        catch (_: Exception) { speak("দুঃখিত, এই ফোনে ভয়েস রিকগনিশন পাওয়া যাচ্ছে না।") }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == requestAudio && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startHandsFree()
+        } else if (requestCode == requestAudio) {
+            status.text = "Jarvis চালাতে মাইক্রোফোনের অনুমতি দিতে হবে।"
         }
     }
 
@@ -111,15 +258,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when {
             c.contains("সেটিং") || c.contains("settings") -> {
                 speak("ফোনের সেটিংস খুলছি")
-                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                handler.postDelayed({ startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }, 900)
             }
             c.contains("ইউটিউব") || c.contains("youtube") -> {
                 speak("ইউটিউব খোলার চেষ্টা করছি")
-                openUrl("https://www.youtube.com")
+                handler.postDelayed({ openUrl("https://www.youtube.com") }, 900)
             }
             c.contains("গুগল") || c.contains("google") || c.contains("সার্চ") -> {
                 speak("গুগল খুলছি")
-                openUrl("https://www.google.com")
+                handler.postDelayed({ openUrl("https://www.google.com") }, 900)
             }
             c.contains("সময়") || c.contains("সময়") || c.contains("time") -> {
                 val now = java.text.SimpleDateFormat("hh:mm a", Locale("bn", "BD")).format(java.util.Date())
@@ -149,18 +296,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val responseText = stream.bufferedReader().use { it.readText() }
                 val json = JSONObject(responseText)
-                if (code !in 200..299) {
-                    throw Exception(json.optString("error", "সার্ভার থেকে উত্তর পাওয়া যায়নি।"))
-                }
+                if (code !in 200..299) throw Exception(json.optString("error", "সার্ভার থেকে উত্তর পাওয়া যায়নি।"))
                 val reply = json.optString("reply", "দুঃখিত, উত্তর পাওয়া যায়নি।")
-                runOnUiThread { speak(reply) }
+                runOnUiThread { mic.isEnabled = true; speak(reply) }
             } catch (e: Exception) {
                 val messageText = e.message ?: "ইন্টারনেট বা সার্ভার সংযোগে সমস্যা হয়েছে।"
-                runOnUiThread { speak("দুঃখিত, $messageText") }
-            } finally {
-                connection?.disconnect()
-                runOnUiThread { mic.isEnabled = true }
-            }
+                runOnUiThread { mic.isEnabled = true; speak("দুঃখিত, $messageText") }
+            } finally { connection?.disconnect() }
         }
     }
 
@@ -184,6 +326,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        stopHandsFree()
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         super.onDestroy()
     }
