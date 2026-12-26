@@ -203,7 +203,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .replace(Regex("\\s+"), " ")
             .trim()
         if (waitingForWakeWord) {
-            val wakeWords = listOf("hey jarvis", "hi jarvis", "হাই জার্ভিস", "হাই জারভিস", "হেই জার্ভিস", "হে জার্ভিস", "হে জারভিস", "হেই জারভিস", "জার্ভিস")
+            val wakeWords = listOf("hey jarvis", "hi jarvis", "হেয় জার্ভিস", "হেয় জারভিস", "হায় জার্ভিস", "হায় জারভিস", "হাই জার্ভিস", "হাই জারভিস", "হেই জার্ভিস", "হেই জারভিস", "হে জার্ভিস", "হে জারভিস", "জার্ভিস")
             val wake = wakeWords.firstOrNull { normalized.contains(it) }
             if (wake == null) {
                 updateNotification("শোনা গেছে: $words — Hey Jarvis বলুন")
