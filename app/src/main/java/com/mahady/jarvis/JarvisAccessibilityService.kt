@@ -1,0 +1,96 @@
+package com.mahady.jarvis
+
+import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.ArrayDeque
+import java.util.Locale
+
+/**
+ * User-enabled Android accessibility bridge for Jarvis phone-control features.
+ * The AI agent will call these bounded actions in a later integration step.
+ * Sensitive actions must remain behind a separate user confirmation flow.
+ */
+class JarvisAccessibilityService : AccessibilityService() {
+    companion object {
+        @Volatile var instance: JarvisAccessibilityService? = null
+            private set
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    /** Returns a compact, bounded text snapshot of the currently visible app. */
+    fun readVisibleScreen(maxItems: Int = 80): String {
+        val root = rootInActiveWindow ?: return "স্ক্রিনের তথ্য পাওয়া যায়নি।"
+        val output = StringBuilder()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var count = 0
+        while (queue.isNotEmpty() && count < maxItems) {
+            val node = queue.removeFirst()
+            val label = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+            if (label.isNotEmpty()) {
+                output.append(if (node.isClickable) "[বোতাম] " else "")
+                    .append(label.take(180)).append('\n')
+                count++
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return output.toString().trim().ifEmpty { "এই স্ক্রিনে পড়ার মতো লেখা পাওয়া যায়নি।" }
+    }
+
+    /** Clicks a visible element by its exact/containing text. No message is sent automatically. */
+    fun clickVisibleText(query: String): Boolean {
+        val needle = query.trim().lowercase(Locale.ROOT)
+        if (needle.isEmpty()) return false
+        val root = rootInActiveWindow ?: return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 250) {
+            val node = queue.removeFirst()
+            val label = (node.text ?: node.contentDescription)?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            if (label == needle || label.contains(needle)) {
+                var target: AccessibilityNodeInfo? = node
+                while (target != null) {
+                    if (target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                    target = target.parent
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return false
+    }
+
+    fun scrollForward(): Boolean = performScroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+    fun scrollBackward(): Boolean = performScroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+
+    private fun performScroll(action: Int): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 250) {
+            val node = queue.removeFirst()
+            if (node.isScrollable && node.performAction(action)) return true
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return false
+    }
+
+    fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+    fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+}
