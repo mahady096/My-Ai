@@ -296,7 +296,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "ভলিউম", "volume", "শব্দ বাড়া", "শব্দ বাড়া", "শব্দ কমা",
             "সময়", "সময়", "কয়টা", "কতটা বাজে", "time",
             "তারিখ", "আজ কত", "date",
-            "টাইমার", "timer", "অ্যালার্ম", "alarm",
+            "টাইমার", "timer", "অ্যালার্ম", "এলার্ম", "এলার্াম", "alarm", "alaram",
             "হোমে", "হোম এ", "home", "ব্যাক", "back",
             "স্ক্রল", "scroll",
             "খোলো", "খুলো", "open",
@@ -489,7 +489,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
             // ---- Timer / Alarm ----
             hasAny(c, "টাইমার", "timer") -> setTimerFromCommand(command)
-            hasAny(c, "অ্যালার্ম", "alarm", "অ্যালারাম") -> setAlarmFromCommand(command)
+            hasAny(c, "অ্যালার্ম", "এলার্ম", "এলার্াম", "অ্যালারাম", "alarm", "alaram") -> setAlarmFromCommand(command)
 
             // ---- System settings pages ----
             hasAny(c, "সেটিংস খোলো", "সেটিং খোলো", "settings open", "open settings") ||
@@ -659,24 +659,90 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun setAlarmFromCommand(command: String) {
-        val match = Regex("(\\d{1,2})[:.](\\d{2})").find(command)
-        if (match == null) {
-            speak("অ্যালার্মের সময়টি বলুন। যেমন সকাল ৭টা ৩০ মিনিট।")
+        val normalized = bnDigitsToAscii(command).lowercase(Locale.ROOT)
+        var hour: Int? = null
+        var minute = 0
+
+        // Formats: 7:30, 7.30, 07:05
+        Regex("(\\d{1,2})[:.\\s](\\d{2})").find(normalized)?.let { m ->
+            hour = m.groupValues[1].toIntOrNull()
+            minute = m.groupValues[2].toIntOrNull() ?: 0
+        }
+
+        // Formats: ৮টা, 8 টা, 8টায়, সকাল ৮ টায়, 8 ta
+        if (hour == null) {
+            Regex("(\\d{1,2})\\s*(?:টা|টায়|টায়|ta|টে)?").find(normalized)?.let { m ->
+                hour = m.groupValues[1].toIntOrNull()
+            }
+        }
+
+        // Bare number near alarm words: "এলার্ম 8"
+        if (hour == null) {
+            Regex("(?:alarm|এলার্ম|অ্যালার্ম|এলার্াম).*?(\\d{1,2})|(\\d{1,2}).*?(?:alarm|এলার্ম|অ্যালার্ম)").find(normalized)?.let { m ->
+                hour = m.groupValues[1].toIntOrNull() ?: m.groupValues[2].toIntOrNull()
+            }
+        }
+
+        if (hour == null) {
+            speak("কয়টায় অ্যালার্ম দেব? যেমন সকাল ৮টা, বা রাত ১০টা ৩০ মিনিট।")
             return
         }
-        val hour = match.groupValues[1].toIntOrNull() ?: return
-        val minute = match.groupValues[2].toIntOrNull() ?: return
-        if (hour !in 0..23 || minute !in 0..59) {
-            speak("সময়টি সঠিক নয়।")
+
+        var h = hour!!
+        if (minute !in 0..59) minute = 0
+
+        // Period words
+        val isMorning = hasAny(normalized, "সকাল", "morning", "am")
+        val isAfternoon = hasAny(normalized, "দুপুর", "বিকাল", "afternoon")
+        val isEvening = hasAny(normalized, "সন্ধ্যা", "সন্ধ্যে", "evening")
+        val isNight = hasAny(normalized, "রাত", "রাত্র", "night", "pm")
+
+        when {
+            isMorning && h in 1..11 -> { /* already AM */ }
+            isAfternoon && h in 1..11 -> h += 12
+            isEvening && h in 1..11 -> h += 12
+            isNight && h in 1..11 -> h += 12
+            isNight && h == 12 -> h = 0 // midnight style rare; keep 12 as noon unless রাত ১২
+            hasAny(normalized, "রাত") && h == 12 -> h = 0
+        }
+
+        // Default: if user said only "৮টা" without period, assume morning for 1-11
+        // (common for wake-up alarms). 12 stays 12.
+        if (!isMorning && !isAfternoon && !isEvening && !isNight) {
+            if (h in 1..6) {
+                // early hours without period → morning
+            } else if (h in 7..11) {
+                // still morning default for typical alarm
+            }
+        }
+
+        if (h !in 0..23 || minute !in 0..59) {
+            speak("সময়টি সঠিক নয়। আবার বলুন।")
             return
         }
+
         val alarm = Intent(AlarmClock.ACTION_SET_ALARM)
-            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_HOUR, h)
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis Alarm")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        speak("অ্যালার্ম সেট করার স্ক্রিন খুলছি")
-        handler.postDelayed({ startActivity(alarm) }, 700)
+
+        val period = when {
+            h == 0 -> "রাত ১২টা"
+            h < 12 -> "সকাল ${if (h == 0) 12 else h}টা"
+            h == 12 -> "দুপুর ১২টা"
+            else -> "বিকাল/রাত ${h - 12}টা"
+        }
+        val minText = if (minute > 0) " ${minute} মিনিট" else ""
+        speak("ঠিক আছে, $period$minText অ্যালার্ম সেট করছি।")
+        handler.postDelayed({
+            try {
+                startActivity(alarm)
+            } catch (_: Exception) {
+                speak("এই ফোনে অ্যালার্ম অ্যাপ খোলা যায়নি।")
+            }
+        }, 700)
     }
 
     private fun openSystemPage(action: String, message: String) {
