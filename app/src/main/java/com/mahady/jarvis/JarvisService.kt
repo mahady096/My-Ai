@@ -820,69 +820,110 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .getString("voice_gender", "female") ?: "female"
         val wantedFemale = gender != "male"
 
-        // Google Bengali India voice packs commonly identify Voice I / Voice II
-        // with the bnf (female) / bnm (male) voice-name codes.
-        val allBengaliVoices = tts.voices
-            ?.filter { it.locale.language.equals("bn", ignoreCase = true) }
-            .orEmpty()
+        // Ensure language is set before reading the voice list (some engines populate late).
+        try {
+            val langResult = tts.setLanguage(Locale("bn", "BD"))
+            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale("bn", "IN"))
+            }
+        } catch (_: Exception) {
+        }
 
-        fun isFemaleVoice(voice: android.speech.tts.Voice): Boolean {
+        val allVoices = try {
+            tts.voices?.toList().orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val allBengaliVoices = allVoices.filter {
+            it.locale.language.equals("bn", ignoreCase = true) ||
+                it.name.lowercase(Locale.ROOT).startsWith("bn")
+        }
+
+        fun scoreFemale(voice: android.speech.tts.Voice): Int {
             val name = voice.name.lowercase(Locale.ROOT)
             val features = voice.features.joinToString(" ").lowercase(Locale.ROOT)
-            return name.contains("bnf") ||
-                name.contains("female") ||
-                features.contains("gender=female") ||
-                features.contains("female")
+            var score = 0
+            // Google TTS Bangla codes: bnf = female, bnm = male
+            if (name.contains("bnf") || name.contains("-f-") || name.contains("_f_") ||
+                name.contains("female") || name.endsWith("-a") || name.contains("wavenet-a") ||
+                name.contains("standard-a") || name.contains("neural2-a")) score += 50
+            if (features.contains("gender=female") || features.contains("female")) score += 40
+            // Common Google "Voice I" style labels in some OEM UIs map to higher-pitch packs
+            if (name.contains("voice1") || name.contains("voice-1") || name.contains("voice_i")) score += 15
+            if (name.contains("bn-in") || voice.locale.country.equals("IN", ignoreCase = true)) score += 10
+            if (voice.quality >= android.speech.tts.Voice.QUALITY_HIGH) score += 5
+            if (!voice.isNetworkConnectionRequired) score += 3
+            // Penalize clear male markers
+            if (name.contains("bnm") || name.contains("male") || features.contains("gender=male")) score -= 60
+            return score
         }
 
-        fun isMaleVoice(voice: android.speech.tts.Voice): Boolean {
+        fun scoreMale(voice: android.speech.tts.Voice): Int {
             val name = voice.name.lowercase(Locale.ROOT)
             val features = voice.features.joinToString(" ").lowercase(Locale.ROOT)
-            return (name.contains("bnm") && !name.contains("bnf")) ||
-                (name.contains("male") && !name.contains("female")) ||
-                features.contains("gender=male")
+            var score = 0
+            if (name.contains("bnm") || name.contains("-m-") || name.contains("_m_") ||
+                name.contains("male") || name.endsWith("-b") || name.contains("wavenet-b") ||
+                name.contains("standard-b") || name.contains("neural2-b")) score += 50
+            if (features.contains("gender=male") || features.contains("male")) score += 40
+            if (name.contains("bn-in") || voice.locale.country.equals("IN", ignoreCase = true)) score += 10
+            if (voice.quality >= android.speech.tts.Voice.QUALITY_HIGH) score += 5
+            if (!voice.isNetworkConnectionRequired) score += 3
+            if (name.contains("bnf") || name.contains("female") || features.contains("gender=female")) score -= 60
+            return score
         }
 
-        // Prefer Bangla (India), where the user confirmed Voice I is female.
-        val indiaVoices = allBengaliVoices.filter {
-            it.locale.country.equals("IN", ignoreCase = true) ||
-                it.name.lowercase(Locale.ROOT).contains("bn-in")
-        }
-        val preferredPool = if (indiaVoices.isNotEmpty()) indiaVoices else allBengaliVoices
-        val chosen = if (wantedFemale) {
-            preferredPool.firstOrNull { isFemaleVoice(it) }
-                ?: allBengaliVoices.firstOrNull { isFemaleVoice(it) }
+        val ranked = if (wantedFemale) {
+            allBengaliVoices.sortedByDescending { scoreFemale(it) }
         } else {
-            preferredPool.firstOrNull { isMaleVoice(it) }
-                ?: allBengaliVoices.firstOrNull { isMaleVoice(it) }
+            allBengaliVoices.sortedByDescending { scoreMale(it) }
         }
+        val bestScore = ranked.firstOrNull()?.let {
+            if (wantedFemale) scoreFemale(it) else scoreMale(it)
+        } ?: -999
+        val chosen = ranked.firstOrNull()?.takeIf { bestScore > 0 }
 
         if (chosen != null) {
             try {
                 tts.voice = chosen
-                // Avoid pitch-shifting the real installed voice.
-                tts.setPitch(1.0f)
-                tts.setSpeechRate(0.94f)
+                // Real gendered voice found — keep natural pitch.
+                tts.setPitch(if (wantedFemale) 1.05f else 0.98f)
+                tts.setSpeechRate(0.95f)
+                val shortName = chosen.name.substringAfterLast("/").take(40)
                 return if (wantedFemale) {
-                    "বাংলা (ভারত) মহিলা ভয়েজ চালু করেছি।"
+                    "মহিলা ভয়েজ চালু: $shortName"
                 } else {
-                    "বাংলা পুরুষ ভয়েজ চালু করেছি।"
+                    "পুরুষ ভয়েজ চালু: $shortName"
                 }
             } catch (_: Exception) {
-                // Continue to the safe language fallback below.
             }
         }
 
-        val fallback = allBengaliVoices.firstOrNull()
+        // No clear female/male pack installed. Fall back to best Bangla voice + pitch shaping.
+        val fallback = allBengaliVoices
+            .sortedByDescending { v ->
+                (if (!v.isNetworkConnectionRequired) 10 else 0) +
+                    (if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) 5 else 0) +
+                    (if (v.locale.country.equals("IN", ignoreCase = true)) 3 else 0)
+            }
+            .firstOrNull()
+            ?: allVoices.firstOrNull {
+                it.locale.language.equals("en", ignoreCase = true)
+            }
+
         if (fallback != null) {
             try { tts.voice = fallback } catch (_: Exception) {}
-            tts.setPitch(if (wantedFemale) 1.12f else 0.92f)
-            tts.setSpeechRate(0.94f)
         }
-        return if (wantedFemale) {
-            "ইনস্টল করা বাংলা মহিলা ভয়েজটি শনাক্ত করতে পারিনি। ফোনের TTS ভয়েজ তালিকা থেকে Voice I নির্বাচন করা আছে কি না দেখুন।"
+
+        // Stronger pitch shaping so "female" still sounds different when engine only has one voice.
+        if (wantedFemale) {
+            tts.setPitch(1.28f)
+            tts.setSpeechRate(0.98f)
+            return "ফোনে আলাদা বাংলা মহিলা ভয়েজ প্যাক নেই। পিচ বাড়িয়ে মহিলা স্টাইলে চালাচ্ছি। আসল মহিলা কণ্ঠের জন্য Settings → Text-to-speech → Google → Install voice data → বাংলা (ভারত) Voice I ইনস্টল করুন।"
         } else {
-            "আলাদা বাংলা পুরুষ ভয়েজ শনাক্ত করতে পারিনি। ইনস্টল করা বাংলা ভয়েজ ব্যবহার করছি।"
+            tts.setPitch(0.88f)
+            tts.setSpeechRate(0.93f)
+            return "বাংলা পুরুষ স্টাইলে চালাচ্ছি।"
         }
     }
 
