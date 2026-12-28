@@ -666,34 +666,71 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun applySelectedVoice(): String {
         val gender = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
             .getString("voice_gender", "female") ?: "female"
-        val wanted = if (gender == "male") "male" else "female"
-        val bengaliVoices = tts.voices
+        val wantedFemale = gender != "male"
+
+        // Google Bengali India voice packs commonly identify Voice I / Voice II
+        // with the bnf (female) / bnm (male) voice-name codes.
+        val allBengaliVoices = tts.voices
             ?.filter { it.locale.language.equals("bn", ignoreCase = true) }
-            ?.sortedBy { it.isNetworkConnectionRequired }
             .orEmpty()
-        fun genderMatches(voice: android.speech.tts.Voice): Boolean {
+
+        fun isFemaleVoice(voice: android.speech.tts.Voice): Boolean {
             val name = voice.name.lowercase(Locale.ROOT)
             val features = voice.features.joinToString(" ").lowercase(Locale.ROOT)
-            return if (wanted == "female") {
-                name.contains("female") || features.contains("gender=female") || features.contains("female")
-            } else {
-                (name.contains("male") && !name.contains("female")) || features.contains("gender=male")
+            return name.contains("bnf") ||
+                name.contains("female") ||
+                features.contains("gender=female") ||
+                features.contains("female")
+        }
+
+        fun isMaleVoice(voice: android.speech.tts.Voice): Boolean {
+            val name = voice.name.lowercase(Locale.ROOT)
+            val features = voice.features.joinToString(" ").lowercase(Locale.ROOT)
+            return (name.contains("bnm") && !name.contains("bnf")) ||
+                (name.contains("male") && !name.contains("female")) ||
+                features.contains("gender=male")
+        }
+
+        // Prefer Bangla (India), where the user confirmed Voice I is female.
+        val indiaVoices = allBengaliVoices.filter {
+            it.locale.country.equals("IN", ignoreCase = true) ||
+                it.name.lowercase(Locale.ROOT).contains("bn-in")
+        }
+        val preferredPool = if (indiaVoices.isNotEmpty()) indiaVoices else allBengaliVoices
+        val chosen = if (wantedFemale) {
+            preferredPool.firstOrNull { isFemaleVoice(it) }
+                ?: allBengaliVoices.firstOrNull { isFemaleVoice(it) }
+        } else {
+            preferredPool.firstOrNull { isMaleVoice(it) }
+                ?: allBengaliVoices.firstOrNull { isMaleVoice(it) }
+        }
+
+        if (chosen != null) {
+            try {
+                tts.voice = chosen
+                // Avoid pitch-shifting the real installed voice.
+                tts.setPitch(1.0f)
+                tts.setSpeechRate(0.94f)
+                return if (wantedFemale) {
+                    "বাংলা (ভারত) মহিলা ভয়েজ চালু করেছি।"
+                } else {
+                    "বাংলা পুরুষ ভয়েজ চালু করেছি।"
+                }
+            } catch (_: Exception) {
+                // Continue to the safe language fallback below.
             }
         }
-        val selected = bengaliVoices.firstOrNull { genderMatches(it) }
-        val fallback = bengaliVoices.firstOrNull()
-        val chosen = selected ?: fallback
-        if (chosen != null) try { tts.voice = chosen } catch (_: Exception) {}
-        tts.setPitch(if (selected != null) 1.0f else if (wanted == "female") 1.12f else 0.92f)
-        tts.setSpeechRate(0.94f)
-        return when {
-            selected != null && wanted == "female" -> "বাংলা মহিলা ভয়েজ চালু করেছি।"
-            selected != null -> "বাংলা পুরুষ ভয়েজ চালু করেছি।"
-            wanted == "female" && fallback != null ->
-                "এই ফোনের TTS-এ আলাদা বাংলা মহিলা ভয়েজ পাওয়া যায়নি। আপাতত ইনস্টল করা বাংলা ভয়েজ ব্যবহার করছি। ফোনের TTS সেটিংসে বাংলা মহিলা ভয়েজ ইনস্টল করুন।"
-            wanted == "male" && fallback != null ->
-                "আলাদা বাংলা পুরুষ ভয়েজ পাওয়া যায়নি। ইনস্টল করা বাংলা ভয়েজ ব্যবহার করছি।"
-            else -> "বাংলা ভয়েজ পাওয়া যায়নি। ফোনের Text-to-Speech সেটিংসে বাংলা ভয়েজ ইনস্টল করুন।"
+
+        val fallback = allBengaliVoices.firstOrNull()
+        if (fallback != null) {
+            try { tts.voice = fallback } catch (_: Exception) {}
+            tts.setPitch(if (wantedFemale) 1.12f else 0.92f)
+            tts.setSpeechRate(0.94f)
+        }
+        return if (wantedFemale) {
+            "ইনস্টল করা বাংলা মহিলা ভয়েজটি শনাক্ত করতে পারিনি। ফোনের TTS ভয়েজ তালিকা থেকে Voice I নির্বাচন করা আছে কি না দেখুন।"
+        } else {
+            "আলাদা বাংলা পুরুষ ভয়েজ শনাক্ত করতে পারিনি। ইনস্টল করা বাংলা ভয়েজ ব্যবহার করছি।"
         }
     }
 
