@@ -33,18 +33,5 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-        <service
-            android:name=".JarvisAccessibilityService"
-            android:enabled="true"
-            android:exported="true"
-            android:label="Jarvis ফোন নিয়ন্ত্রণ"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/jarvis_accessibility_service" />
-        </service>
     </application>
 </manifest>
