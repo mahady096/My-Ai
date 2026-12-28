@@ -286,13 +286,42 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }, 700)
                 }
             }
-            c.startsWith("মেসেজ ") || c.startsWith("message ") || c.startsWith("sms ") -> {
-                val text = command.substringAfter(' ').trim()
-                val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
-                    .putExtra("sms_body", text)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            c.contains("স্ক্রিন পড়") || c.contains("স্ক্রিন পড়") || c.contains("read screen") -> {
+                val snapshot = JarvisAccessibilityService.instance?.readVisibleScreen()
+                speak(snapshot?.take(3500) ?: "Accessibility চালু নেই অথবা স্ক্রিনের তথ্য পাওয়া যাচ্ছে না।")
+            }
+            c.contains("স্ক্রল নিচে") || c.contains("নিচে স্ক্রল") || c.contains("scroll down") -> {
+                speak(if (JarvisAccessibilityService.instance?.scrollForward() == true) "নিচে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি।")
+            }
+            c.contains("স্ক্রল উপরে") || c.contains("উপরে স্ক্রল") || c.contains("scroll up") -> {
+                speak(if (JarvisAccessibilityService.instance?.scrollBackward() == true) "উপরে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি।")
+            }
+            c == "পেছনে যাও" || c == "back" || c == "ব্যাক" -> {
+                speak(if (JarvisAccessibilityService.instance?.goBack() == true) "পেছনে যাচ্ছি।" else "কাজটি করা যায়নি।")
+            }
+            c == "হোমে যাও" || c == "home" -> {
+                speak(if (JarvisAccessibilityService.instance?.goHome() == true) "হোমে যাচ্ছি।" else "কাজটি করা যায়নি।")
+            }
+            c.startsWith("মেসেজ ") || c.startsWith("message ") || c.startsWith("sms ") ||
+                c.contains("এসএমএস খোলো") || c.contains("মেসেজ অ্যাপ খোলো") -> {
+                val body = if (c.startsWith("মেসেজ ")) command.removePrefix("মেসেজ ").trim()
+                    else if (c.startsWith("message ")) command.removePrefix("message ").trim()
+                    else if (c.startsWith("sms ")) command.removePrefix("sms ").trim() else ""
                 speak("মেসেজ লেখার অ্যাপ খুলছি। পাঠানোর আগে দেখে নিন।")
-                handler.postDelayed({ startActivity(sms) }, 700)
+                handler.postDelayed({
+                    try {
+                        val messaging = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        messaging.putExtra("sms_body", body)
+                        startActivity(messaging)
+                    } catch (_: Exception) {
+                        try {
+                            val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+                                .putExtra("sms_body", body).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(sms)
+                        } catch (_: Exception) { speak("SMS অ্যাপ পাওয়া যায়নি।") }
+                    }
+                }, 700)
             }
             c.contains("অ্যালার্ম") || c.contains("alarm") -> setAlarmFromCommand(command)
             c.contains("সেটিং") || c.contains("settings") -> openSystemPage(android.provider.Settings.ACTION_SETTINGS, "সেটিংস খুলছি")
@@ -303,6 +332,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             c.contains("ফেসবুক") || c.contains("facebook") -> openApp("com.facebook.katana", "ফেসবুক")
             c.contains("ক্রোম") || c.contains("chrome") -> openApp("com.android.chrome", "ক্রোম")
             c.contains("ক্যামেরা") || c.contains("camera") -> openApp("com.android.camera2", "ক্যামেরা")
+            c.startsWith("খোলো ") || c.startsWith("open ") || c.startsWith("চালু কর ") -> {
+                val name = command.substringAfter(' ').trim()
+                openInstalledAppByName(name)
+            }
             c.contains("গুগল") || c.contains("google") || c.contains("সার্চ") -> {
                 speak("গুগল খুলছি")
                 handler.postDelayed({ openUrl("https://www.google.com") }, 700)
@@ -347,6 +380,34 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         speak("$label খুলছি")
+        handler.postDelayed({ launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch) }, 700)
+    }
+
+    private fun openInstalledAppByName(requestedName: String) {
+        val query = requestedName.lowercase(Locale.ROOT).trim()
+        val aliases = mapOf(
+            "বিকাশ" to listOf("bKash", "বিকাশ"),
+            "নগদ" to listOf("Nagad", "নগদ"),
+            "ইমো" to listOf("imo"),
+            "গ্যালারি" to listOf("Gallery", "Photos", "গ্যালারি"),
+            "ক্যালকুলেটর" to listOf("Calculator", "ক্যালকুলেটর"),
+            "প্লে স্টোর" to listOf("Play Store", "Google Play")
+        )
+        val candidates = aliases.entries.firstOrNull { query.contains(it.key) }?.value ?: listOf(requestedName)
+        val launchable = packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+        )
+        val match = launchable.firstOrNull { info ->
+            val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT)
+            candidates.any { label.contains(it.lowercase(Locale.ROOT)) || it.lowercase(Locale.ROOT).contains(label) }
+        }
+        if (match == null) {
+            speak("$requestedName নামে অ্যাপ খুঁজে পাইনি।")
+            return
+        }
+        val launch = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+        if (launch == null) { speak("অ্যাপটি খোলা যাচ্ছে না।"); return }
+        speak("${match.loadLabel(packageManager)} খুলছি।")
         handler.postDelayed({ launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch) }, 700)
     }
 
