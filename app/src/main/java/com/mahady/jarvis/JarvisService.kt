@@ -339,6 +339,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             c.contains("সেটিং") || c.contains("settings") -> openSystemPage(android.provider.Settings.ACTION_SETTINGS, "সেটিংস খুলছি")
             c.contains("ওয়াইফাই") || c.contains("ওয়াইফাই") || c.contains("wifi") -> openSystemPage(android.provider.Settings.ACTION_WIFI_SETTINGS, "ওয়াইফাই সেটিংস খুলছি")
             c.contains("ব্লুটুথ") || c.contains("bluetooth") -> openSystemPage(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, "ব্লুটুথ সেটিংস খুলছি")
+            (c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp")) && extractWhatsAppContact(command).isNotBlank() -> {
+                openWhatsAppContact(extractWhatsAppContact(command))
+            }
             c.contains("ইউটিউব") || c.contains("youtube") -> openApp("com.google.android.youtube", "ইউটিউব")
             c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp") -> openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
             c.contains("ফেসবুক") || c.contains("facebook") -> openApp("com.facebook.katana", "ফেসবুক")
@@ -383,6 +386,50 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             try { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             catch (_: Exception) { speak("সেটিংস খোলা যায়নি।") }
         }, 700)
+    }
+
+    private fun extractWhatsAppContact(command: String): String {
+        var name = command
+            .replace(Regex("(?i)whatsapp|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ"), " ")
+            .replace(Regex("খোলো|খুলে দাও|ওপেন করো|open|open chat|চ্যাট করো|চ্যাট খোলো|কে মেসেজ দাও|কে মেসেজ"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        return name.trim(' ', ',', '।')
+    }
+
+    private fun openWhatsAppContact(contactName: String) {
+        val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
+        if (launch == null) {
+            speak("হোয়াটসঅ্যাপ ফোনে পাওয়া যায়নি।")
+            return
+        }
+        speak("$contactName-এর WhatsApp চ্যাট খুঁজছি।")
+        handler.postDelayed({
+            try {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+                handler.postDelayed({
+                    val accessibility = JarvisAccessibilityService.instance
+                    val searchOpened = accessibility?.clickVisibleText("Search") == true ||
+                        accessibility?.clickVisibleText("সার্চ") == true ||
+                        accessibility?.clickVisibleText("খুঁজুন") == true
+                    handler.postDelayed({
+                        val entered = accessibility?.enterTextInVisibleField("search", contactName) == true ||
+                            accessibility?.enterTextInVisibleField("খুঁজুন", contactName) == true ||
+                            accessibility?.enterTextInVisibleField("", contactName) == true
+                        if (!searchOpened || !entered) {
+                            speak("WhatsApp খুলেছি। সার্চে $contactName লিখে চ্যাটটি খুলুন।")
+                        } else {
+                            handler.postDelayed({
+                                val opened = accessibility?.clickVisibleText(contactName) == true
+                                speak(if (opened) "$contactName-এর চ্যাট খুলেছি।" else "$contactName খুঁজেছি। তালিকা থেকে সঠিক চ্যাটে চাপ দিন।")
+                            }, 1000)
+                        }
+                    }, 500)
+                }, 1200)
+            } catch (_: Exception) {
+                speak("WhatsApp খুলতে সমস্যা হয়েছে।")
+            }
+        }, 500)
     }
 
     private fun openApp(packageName: String, label: String) {
