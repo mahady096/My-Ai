@@ -2,18 +2,15 @@
 
 Personal Bangla/English voice assistant for Android.
 
-## Important: reconstruct main service source
-
-If `app/src/main/java/com/mahady/jarvis/JarvisService.kt` looks wrong, rebuild it:
-
-```bash
-bash build-helpers/assemble-jarvis-service.sh
-```
-
-This writes the **v0.9.0 intent-router** version (system commands vs AI chat).
-
 ## Build APK
 
-GitHub Actions builds on every push to `main` (after assembling the service file).
+GitHub Actions builds a debug APK on every push to `main`.
 
-Or open the project in Android Studio after running the assemble script.
+1. Wait for the **Build Jarvis APK** workflow to finish.
+2. Open the workflow run → **Artifacts** → download `Jarvis-AI-debug-APK`.
+
+You can also open the project in Android Studio and run **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+
+## Intent router (v0.9.0)
+
+See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are separated from AI chat.
