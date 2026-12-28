@@ -129,10 +129,12 @@ class MainActivity : Activity() {
         voiceRow.addView(female)
         voiceCard.addView(voiceRow)
         val testVoice = actionButton("▶  নির্বাচিত কণ্ঠ পরীক্ষা", Color.rgb(31, 48, 72), Color.WHITE) {
-            val intent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_UPDATE_VOICE)
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            } catch (_: Exception) { status.text = "প্রথমে Jarvis চালু করুন, তারপর কণ্ঠ পরীক্ষা করুন।" }
+                startJarvisService()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    startService(Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_UPDATE_VOICE))
+                }, 1500)
+            } catch (_: Exception) { status.text = "Jarvis চালু করা যায়নি। আবার চেষ্টা করুন।" }
         }
         val testParams = LinearLayout.LayoutParams(-1, dp(46))
         testParams.topMargin = dp(10)
