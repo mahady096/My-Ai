@@ -454,6 +454,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun applySelectedVoice() {
+        val gender = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+            .getString("voice_gender", "female") ?: "female"
+        val wanted = if (gender == "male") "male" else "female"
+        val languageVoices = tts.voices?.filter { it.locale.language == "bn" }.orEmpty()
+        val matching = languageVoices.firstOrNull { voice ->
+            voice.name.contains(wanted, ignoreCase = true) ||
+                voice.features.any { it.contains("gender=$wanted", ignoreCase = true) }
+        }
+        if (matching != null) {
+            tts.voice = matching
+            tts.setPitch(1.0f)
+        } else {
+            // Fallback when the installed Bengali TTS engine exposes only one voice.
+            tts.setPitch(if (gender == "male") 0.82f else 1.18f)
+        }
+        tts.setSpeechRate(0.95f)
+    }
+
     private fun speak(message: String) {
         updateNotification(message)
         if (::tts.isInitialized && ttsReady) {
@@ -486,6 +505,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts.setLanguage(Locale("en", "US"))
             }
+            applySelectedVoice()
             ttsReady = true
             pendingSpeech?.let {
                 pendingSpeech = null
