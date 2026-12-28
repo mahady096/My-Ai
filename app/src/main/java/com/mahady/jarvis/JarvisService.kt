@@ -226,24 +226,46 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .replace(Regex("[.,!?;:।]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+
+        val wakeWords = listOf(
+            "hey jarvis", "hi jarvis", "ok jarvis", "okay jarvis",
+            "হেয় জার্ভিস", "হেয় জারভিস", "হেয় সার্ভিস",
+            "হায় জার্ভিস", "হায় জারভিস", "হায় সার্ভিস",
+            "হাই জার্ভিস", "হাই জারভিস", "হাই সার্ভিস",
+            "হেই জার্ভিস", "হেই জারভিস", "হেই সার্ভিস",
+            "হে জার্ভিস", "হে জারভিস", "হে সার্ভিস",
+            "এই জার্ভিস", "এই জারভিস", "ওই জার্ভিস",
+            "জার্ভিস", "জারভিস", "সার্ভিস", "jarvis", "service"
+        )
+
+        // Direct system commands while service is active — no wake word required.
+        if (looksLikeDirectCommand(normalized)) {
+            waitingForWakeWord = false
+            conversationMode = true
+            waitingForCommand = false
+            updateNotification("কমান্ড: $words")
+            handleCommand(stripWakeWords(normalized, wakeWords))
+            return
+        }
+
         if (conversationMode && !waitingForWakeWord) {
-            updateNotification("পরের কমান্ড পেয়েছি: $words")
+            updateNotification("পরের কমান্ড: $words")
             waitingForCommand = false
             handleCommand(normalized)
             return
         }
+
         if (waitingForWakeWord) {
-            val wakeWords = listOf("hey jarvis", "hi jarvis", "হেয় জার্ভিস", "হেয় জারভিস", "হেয় সার্ভিস", "হায় জার্ভিস", "হায় জারভিস", "হায় সার্ভিস", "হাই জার্ভিস", "হাই জারভিস", "হাই সার্ভিস", "হেই জার্ভিস", "হেই জারভিস", "হেই সার্ভিস", "হে জার্ভিস", "হে জারভিস", "হে সার্ভিস", "জার্ভিস", "সার্ভিস")
             val wake = wakeWords.firstOrNull { normalized.contains(it) }
             if (wake == null) {
-                updateNotification("শোনা গেছে: $words — Hey Jarvis বলুন")
-                handler.postDelayed({ startListening() }, 350)
+                updateNotification("শুনেছি: $words — কমান্ড বুঝিনি। Hey Jarvis বলে আবার চেষ্টা করুন")
+                handler.postDelayed({ startListening() }, 500)
                 return
             }
             waitingForWakeWord = false
             conversationMode = true
-            updateNotification("জি, শুনছি...")
-            val command = normalized.substringAfter(wake, "").trim()
+            val command = stripWakeWords(normalized, wakeWords)
+            updateNotification(if (command.isBlank()) "জি, শুনছি..." else "কমান্ড: $command")
             if (command.isNotBlank()) {
                 handleCommand(command)
             } else {
@@ -251,11 +273,41 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 speak("জি, বলুন।")
             }
         } else {
-            waitingForWakeWord = true
+            conversationMode = true
             waitingForCommand = false
-            updateNotification("কমান্ড পেয়েছি: $words")
-            handleCommand(words)
+            updateNotification("কমান্ড: $words")
+            handleCommand(normalized)
         }
+    }
+
+    private fun stripWakeWords(text: String, wakeWords: List<String>): String {
+        var out = text
+        for (w in wakeWords.sortedByDescending { it.length }) {
+            out = out.replace(w, " ")
+        }
+        return out.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** Battery, volume, time, open-app, scroll, etc. — run without wake word. */
+    private fun looksLikeDirectCommand(c: String): Boolean {
+        if (c.isBlank()) return false
+        val keys = listOf(
+            "ব্যাটারি", "battery", "চার্জ",
+            "ভলিউম", "volume", "শব্দ বাড়া", "শব্দ বাড়া", "শব্দ কমা",
+            "সময়", "সময়", "কয়টা", "কতটা বাজে", "time",
+            "তারিখ", "আজ কত", "date",
+            "টাইমার", "timer", "অ্যালার্ম", "alarm",
+            "হোমে", "হোম এ", "home", "ব্যাক", "back",
+            "স্ক্রল", "scroll",
+            "খোলো", "খুলো", "open",
+            "ওয়াইফাই", "wifi", "ব্লুটুথ", "bluetooth",
+            "কল কর", "ডায়াল", "call",
+            "হোয়াটসঅ্যাপ", "whatsapp", "ইউটিউব", "youtube",
+            "ফেসবুক", "facebook", "ক্রোম", "chrome",
+            "ক্যামেরা", "camera", "গ্যালারি", "gallery",
+            "সেটিংস", "settings"
+        )
+        return keys.any { c.contains(it) }
     }
 
     private fun handleCommand(raw: String) {
