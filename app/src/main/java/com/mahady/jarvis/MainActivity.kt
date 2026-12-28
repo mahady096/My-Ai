@@ -140,8 +140,16 @@ class MainActivity : Activity() {
         testParams.topMargin = dp(10)
         voiceCard.addView(testVoice, testParams)
         val ttsSettings = actionButton("⚙  ফোনের TTS ভয়েজ সেটিংস", Color.rgb(31, 48, 72), Color.WHITE) {
-            try { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            // ACTION_TTS_SETTINGS is not a public Settings constant on all API levels
+            try {
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                } catch (_: Exception) {
+                    status.text = "TTS সেটিংস খোলা যায়নি।"
+                }
+            }
         }
         val ttsParams = LinearLayout.LayoutParams(-1, dp(46))
         ttsParams.topMargin = dp(8)
@@ -184,7 +192,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.8.6", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 0.9.0", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
