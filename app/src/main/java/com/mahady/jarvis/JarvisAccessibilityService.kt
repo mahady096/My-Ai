@@ -75,6 +75,28 @@ class JarvisAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /** Finds a visible editable field by its label and enters text. */
+    fun enterTextInVisibleField(labelQuery: String, value: String): Boolean {
+        val needle = labelQuery.trim().lowercase(Locale.ROOT)
+        val root = rootInActiveWindow ?: return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 300) {
+            val node = queue.removeFirst()
+            val label = listOfNotNull(node.text, node.contentDescription, node.hintText)
+                .joinToString(" ").lowercase(Locale.ROOT)
+            if (node.isEditable && (needle.isEmpty() || label.contains(needle))) {
+                val args = android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }
+                return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return false
+    }
+
     fun scrollForward(): Boolean = performScroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
     fun scrollBackward(): Boolean = performScroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
 
