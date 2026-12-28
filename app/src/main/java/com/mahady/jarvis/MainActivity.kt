@@ -112,14 +112,12 @@ class MainActivity : Activity() {
         val male = actionButton("♂  পুরুষ কণ্ঠ", if (selectedVoice == "male") cyan else Color.rgb(31, 48, 72),
             if (selectedVoice == "male") bg else Color.WHITE) {
             voicePrefs.edit().putString("voice_gender", "male").apply()
-            status.text = "পুরুষ কণ্ঠ নির্বাচন হয়েছে। Jarvis বন্ধ করে আবার চালু করুন।"
-            recreate()
+            restartJarvisForVoiceChange("পুরুষ")
         }
         val female = actionButton("♀  মহিলা কণ্ঠ", if (selectedVoice == "female") cyan else Color.rgb(31, 48, 72),
             if (selectedVoice == "female") bg else Color.WHITE) {
             voicePrefs.edit().putString("voice_gender", "female").apply()
-            status.text = "মহিলা কণ্ঠ নির্বাচন হয়েছে। Jarvis বন্ধ করে আবার চালু করুন।"
-            recreate()
+            restartJarvisForVoiceChange("মহিলা")
         }
         val maleParams = LinearLayout.LayoutParams(0, dp(50), 1f)
         maleParams.marginEnd = dp(6)
@@ -166,7 +164,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.8.0", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 0.8.2", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
@@ -185,6 +183,20 @@ class MainActivity : Activity() {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.split(':')?.any { it.equals(component.flattenToString(), ignoreCase = true) } == true
         accessibilityStatus.text = if (enabled) "●  অনুমতি চালু আছে" else "○  অনুমতি এখনো চালু হয়নি"
+    }
+
+    private fun restartJarvisForVoiceChange(gender: String) {
+        status.text = "$gender কণ্ঠ সেট করা হয়েছে। Jarvis নতুন কণ্ঠে চালু হচ্ছে..."
+        stopService(Intent(this, JarvisService::class.java))
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            val intent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_START)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                status.text = "$gender কণ্ঠ নির্বাচন করা হয়েছে।"
+            } catch (e: Exception) {
+                status.text = "কণ্ঠ পরিবর্তন হয়েছে। Jarvis চালু করতে বাটনে চাপ দিন।"
+            }
+        }, 500)
     }
 
     private fun startJarvisService() {
