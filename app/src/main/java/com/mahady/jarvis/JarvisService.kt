@@ -261,6 +261,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun handleCommand(raw: String) {
         val command = raw.trim()
         val c = command.lowercase(Locale.ROOT)
+        val compact = c.replace(Regex("[\\s\\u200B]+"), "")
 
         if (awaitingWhatsAppSendConfirmation) {
             if (listOf("হ্যাঁ", "হ্যা", "পাঠাও", "সেন্ড কর", "send", "yes", "ঠিক আছে").any { c == it || c.contains(it) }) {
@@ -388,12 +389,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             c.contains("সেটিং") || c.contains("settings") -> openSystemPage(android.provider.Settings.ACTION_SETTINGS, "সেটিংস খুলছি")
             c.contains("ওয়াইফাই") || c.contains("ওয়াইফাই") || c.contains("wifi") -> openSystemPage(android.provider.Settings.ACTION_WIFI_SETTINGS, "ওয়াইফাই সেটিংস খুলছি")
             c.contains("ব্লুটুথ") || c.contains("bluetooth") -> openSystemPage(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, "ব্লুটুথ সেটিংস খুলছি")
-            (c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp")) && extractWhatsAppContact(command).isNotBlank() -> {
+            isWhatsAppCommand(compact) && extractWhatsAppContact(command).isNotBlank() -> {
                 whatsAppFlowActive = true
                 openWhatsAppContact(extractWhatsAppContact(command))
             }
             c.contains("ইউটিউব") || c.contains("youtube") -> openApp("com.google.android.youtube", "ইউটিউব")
-            c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp") -> {
+            isWhatsAppCommand(compact) -> {
                 whatsAppFlowActive = true
                 openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
                 handler.postDelayed({ speak("কার চ্যাট খুলব? নামটি বলুন।") }, 1200)
@@ -442,9 +443,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }, 700)
     }
 
+    private fun isWhatsAppCommand(compact: String): Boolean {
+        return compact.contains("whatsapp") ||
+            compact.contains("হোয়াটসঅ্যাপ") ||
+            compact.contains("হোয়াটসঅ্যাপ") ||
+            compact.contains("হোয়াটসঅ্যাপ") ||
+            compact.contains("হোয়াটসঅ্যাপ")
+    }
+
     private fun extractWhatsAppContact(command: String): String {
         return command
-            .replace(Regex("(?i)whatsapp|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ"), " ")
+            .replace(Regex("(?i)whats?\\s*app|হোয়াটস\\s*অ্যাপ|হোয়াটস\\s*অ্যাপ|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ"), " ")
             .replace(Regex("খোলো|খুলে দাও|ওপেন করো|open|open chat|চ্যাট করো|চ্যাট খোলো|নাম"), " ")
             .replace(Regex("তাকে.*"), " ")
             .replace(Regex("\\s+"), " ").trim(' ', ',', '।')
