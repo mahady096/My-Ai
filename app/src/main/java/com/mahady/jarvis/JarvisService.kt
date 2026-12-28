@@ -54,6 +54,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var awaitingWhatsAppSendConfirmation = false
     private var pendingWhatsAppContact = ""
     private var pendingWhatsAppMessage = ""
+    private var awaitingAlarmTime = false
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
     private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
 
@@ -314,6 +315,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val command = raw.trim()
         val c = command.lowercase(Locale.ROOT)
         val compact = c.replace(Regex("[\\s\\u200B]+"), "")
+
+        if (awaitingAlarmTime) {
+            if (hasAny(c, "না", "বাতিল", "বাদ", "cancel", "থামো")) {
+                awaitingAlarmTime = false
+                speak("অ্যালার্ম সেট করা বাতিল করেছি।")
+            } else {
+                awaitingAlarmTime = false
+                setAlarmFromCommand(command)
+            }
+            return
+        }
 
         if (awaitingWhatsAppSendConfirmation) {
             if (listOf("হ্যাঁ", "হ্যা", "পাঠাও", "সেন্ড কর", "send", "yes", "ঠিক আছে").any { c == it || c.contains(it) }) {
@@ -684,6 +696,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
 
         if (hour == null) {
+            awaitingAlarmTime = true
             speak("কয়টায় অ্যালার্ম দেব? যেমন সকাল ৮টা, বা রাত ১০টা ৩০ মিনিট।")
             return
         }
@@ -735,12 +748,29 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             else -> "বিকাল/রাত ${h - 12}টা"
         }
         val minText = if (minute > 0) " ${minute} মিনিট" else ""
+        awaitingAlarmTime = false
         speak("ঠিক আছে, $period$minText অ্যালার্ম সেট করছি।")
         handler.postDelayed({
             try {
                 startActivity(alarm)
             } catch (_: Exception) {
-                speak("এই ফোনে অ্যালার্ম অ্যাপ খোলা যায়নি।")
+                try {
+                    val googleClockAlarm = Intent(AlarmClock.ACTION_SET_ALARM)
+                        .setPackage("com.google.android.deskclock")
+                        .putExtra(AlarmClock.EXTRA_HOUR, h)
+                        .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis Alarm")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(googleClockAlarm)
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        speak("Clock অ্যাপ খুলেছি। অ্যালার্মটি হাতে সেট করুন।")
+                    } catch (_: Exception) {
+                        speak("অ্যালার্ম অ্যাপ খোলা যায়নি। ফোনে Clock অ্যাপ ইনস্টল আছে কি না দেখুন।")
+                    }
+                }
             }
         }, 700)
     }
