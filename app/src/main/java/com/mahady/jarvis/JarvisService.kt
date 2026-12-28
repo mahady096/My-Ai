@@ -50,6 +50,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var selectedVoiceStatus = ""
     private var pendingSpeech: String? = null
     private var whatsAppFlowActive = false
+    private var awaitingWhatsAppContact = false
     private var awaitingWhatsAppMessage = false
     private var awaitingWhatsAppSendConfirmation = false
     private var pendingWhatsAppContact = ""
@@ -327,6 +328,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (awaitingWhatsAppContact) {
+            val reply = c.trim().trimEnd('।', '.', '!')
+            if (reply in listOf("না", "নাহ", "বাতিল", "বাদ", "cancel", "stop", "থামো")) {
+                awaitingWhatsAppContact = false
+                whatsAppFlowActive = false
+                pendingWhatsAppContact = ""
+                pendingWhatsAppMessage = ""
+                speak("ঠিক আছে, WhatsApp মেসেজের কাজ বাতিল করেছি।")
+            } else if (reply in listOf("হ্যাঁ", "হ্যা", "yes", "হুম")) {
+                speak("কার চ্যাট খুলব? ব্যক্তির নামটি বলুন।")
+            } else if (reply.isBlank()) {
+                speak("নামটি আবার বলুন, অথবা বাতিল করতে না বলুন।")
+            } else {
+                awaitingWhatsAppContact = false
+                openWhatsAppContact(command)
+            }
+            return
+        }
+
         if (awaitingWhatsAppSendConfirmation) {
             if (listOf("হ্যাঁ", "হ্যা", "পাঠাও", "সেন্ড কর", "send", "yes", "ঠিক আছে").any { c == it || c.contains(it) }) {
                 awaitingWhatsAppSendConfirmation = false
@@ -529,7 +549,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             isWhatsAppCommand(compact) -> {
                 whatsAppFlowActive = true
                 openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
-                handler.postDelayed({ speak("কার চ্যাট খুলব? নামটি বলুন।") }, 1200)
+                awaitingWhatsAppContact = true
+                handler.postDelayed({ speak("কার চ্যাট খুলব? নামটি বলুন। বাতিল করতে না বলুন।") }, 1200)
             }
 
             // ---- Known apps ----
@@ -834,6 +855,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun openWhatsAppContact(contactName: String) {
+        awaitingWhatsAppContact = false
+        whatsAppFlowActive = true
         val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
         if (launch == null) {
             speak("হোয়াটসঅ্যাপ ফোনে পাওয়া যায়নি।")
