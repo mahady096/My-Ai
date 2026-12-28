@@ -48,6 +48,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var processingCommand = false
     private var ttsReady = false
     private var pendingSpeech: String? = null
+    private var whatsAppFlowActive = false
+    private var awaitingWhatsAppMessage = false
+    private var awaitingWhatsAppSendConfirmation = false
+    private var pendingWhatsAppContact = ""
+    private var pendingWhatsAppMessage = ""
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
     private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
 
@@ -240,7 +245,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             updateNotification("জি, শুনছি...")
             val command = normalized.substringAfter(wake, "").trim()
             if (command.isNotBlank()) {
-                waitingForWakeWord = true
                 handleCommand(command)
             } else {
                 waitingForCommand = true
@@ -257,6 +261,51 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun handleCommand(raw: String) {
         val command = raw.trim()
         val c = command.lowercase(Locale.ROOT)
+
+        if (awaitingWhatsAppSendConfirmation) {
+            if (listOf("হ্যাঁ", "হ্যা", "পাঠাও", "সেন্ড কর", "send", "yes", "ঠিক আছে").any { c == it || c.contains(it) }) {
+                awaitingWhatsAppSendConfirmation = false
+                sendWhatsAppMessage()
+            } else if (listOf("না", "বাদ", "বাতিল", "cancel", "থামো").any { c == it || c.contains(it) }) {
+                awaitingWhatsAppSendConfirmation = false
+                pendingWhatsAppMessage = ""
+                speak("মেসেজ পাঠানো বাতিল করেছি।")
+            } else {
+                speak("মেসেজ পাঠাতে হলে হ্যাঁ বলুন, অথবা বাতিল করতে না বলুন।")
+            }
+            return
+        }
+
+        if (awaitingWhatsAppMessage) {
+            val directMessage = extractMessageToSend(command)
+            val message = if (directMessage.isNotBlank()) directMessage else command
+            if (message.isNotBlank()) {
+                pendingWhatsAppMessage = message
+                awaitingWhatsAppMessage = false
+                awaitingWhatsAppSendConfirmation = true
+                speak("আপনি ${pendingWhatsAppContact}-কে পাঠাতে চাচ্ছেন: $message । পাঠাবো?")
+            } else {
+                speak("মেসেজটি বলুন।")
+            }
+            return
+        }
+
+        if (whatsAppFlowActive && (c.contains("নাম খোলো") || c.contains("নাম খুলে") || c.contains("চ্যাট খোলো") || c.contains("চ্যাট খুলে"))) {
+            val contact = command
+                .replace(Regex("নাম খোলো|নাম খুলে দাও|চ্যাট খোলো|চ্যাট খুলে দাও|খোলো|খুলে দাও"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (contact.isNotBlank()) openWhatsAppContact(contact) else speak("কার নামের চ্যাট খুলব?")
+            return
+        }
+
+        val directMessageRequest = extractMessageToSend(command)
+        if (directMessageRequest.isNotBlank() && pendingWhatsAppContact.isNotBlank()) {
+            pendingWhatsAppMessage = directMessageRequest
+            awaitingWhatsAppSendConfirmation = true
+            speak("আপনি ${pendingWhatsAppContact}-কে পাঠাতে চাচ্ছেন: $directMessageRequest । পাঠাবো?")
+            return
+        }
+
         when {
             c.contains("সময়") || c.contains("সময়") || c.contains("time") -> {
                 val now = java.text.SimpleDateFormat("hh:mm a", Locale("bn", "BD")).format(java.util.Date())
@@ -340,10 +389,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             c.contains("ওয়াইফাই") || c.contains("ওয়াইফাই") || c.contains("wifi") -> openSystemPage(android.provider.Settings.ACTION_WIFI_SETTINGS, "ওয়াইফাই সেটিংস খুলছি")
             c.contains("ব্লুটুথ") || c.contains("bluetooth") -> openSystemPage(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, "ব্লুটুথ সেটিংস খুলছি")
             (c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp")) && extractWhatsAppContact(command).isNotBlank() -> {
+                whatsAppFlowActive = true
                 openWhatsAppContact(extractWhatsAppContact(command))
             }
             c.contains("ইউটিউব") || c.contains("youtube") -> openApp("com.google.android.youtube", "ইউটিউব")
-            c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp") -> openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
+            c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp") -> {
+                whatsAppFlowActive = true
+                openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
+                handler.postDelayed({ speak("কার চ্যাট খুলব? নামটি বলুন।") }, 1200)
+            }
             c.contains("ফেসবুক") || c.contains("facebook") -> openApp("com.facebook.katana", "ফেসবুক")
             c.contains("ক্রোম") || c.contains("ক্রম") || c.contains("chrome") -> openApp("com.android.chrome", "ক্রোম")
             c.contains("ক্যামেরা") || c.contains("camera") -> openApp("com.android.camera2", "ক্যামেরা")
@@ -389,11 +443,45 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun extractWhatsAppContact(command: String): String {
-        var name = command
+        return command
             .replace(Regex("(?i)whatsapp|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ"), " ")
-            .replace(Regex("খোলো|খুলে দাও|ওপেন করো|open|open chat|চ্যাট করো|চ্যাট খোলো|কে মেসেজ দাও|কে মেসেজ"), " ")
-            .replace(Regex("\\s+"), " ").trim()
-        return name.trim(' ', ',', '।')
+            .replace(Regex("খোলো|খুলে দাও|ওপেন করো|open|open chat|চ্যাট করো|চ্যাট খোলো|নাম"), " ")
+            .replace(Regex("তাকে.*"), " ")
+            .replace(Regex("\\s+"), " ").trim(' ', ',', '।')
+    }
+
+    private fun extractMessageToSend(command: String): String {
+        val match = Regex("(?i)(?:তাকে|ওকে)?\\s*(.+?)\\s*(?:মেসেজ|message)\\s*(?:সেন্ড কর|পাঠাও|পাঠিয়ে দাও|পাঠিয়ে দাও|send(?: কর)?)$").find(command.trim())
+        return match?.groupValues?.getOrNull(1)?.trim()?.trim(' ', ',', '।').orEmpty()
+    }
+
+    private fun sendWhatsAppMessage() {
+        val accessibility = JarvisAccessibilityService.instance
+        val message = pendingWhatsAppMessage
+        if (message.isBlank()) {
+            speak("মেসেজটি পাওয়া যায়নি। আবার বলুন।")
+            awaitingWhatsAppMessage = true
+            return
+        }
+        val entered = accessibility?.enterTextInVisibleField("message", message) == true ||
+            accessibility?.enterTextInVisibleField("type a message", message) == true ||
+            accessibility?.enterTextInVisibleField("মেসেজ", message) == true ||
+            accessibility?.enterTextInVisibleField("", message) == true
+        if (!entered) {
+            speak("মেসেজ লেখার ঘর খুঁজে পাইনি। WhatsApp চ্যাটে গিয়ে আবার চেষ্টা করুন।")
+            return
+        }
+        handler.postDelayed({
+            val sent = accessibility?.clickVisibleText("Send") == true ||
+                accessibility?.clickVisibleText("পাঠান") == true ||
+                accessibility?.clickVisibleText("সেন্ড") == true
+            if (sent) {
+                speak("${pendingWhatsAppContact}-কে মেসেজ পাঠানো হয়েছে।")
+                pendingWhatsAppMessage = ""
+            } else {
+                speak("মেসেজ লেখা হয়েছে, কিন্তু পাঠানোর বোতাম খুঁজে পাইনি। WhatsApp-এ দেখে নিজে পাঠান।")
+            }
+        }, 500)
     }
 
     private fun openWhatsAppContact(contactName: String) {
@@ -421,7 +509,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         } else {
                             handler.postDelayed({
                                 val opened = accessibility?.clickVisibleText(contactName) == true
-                                speak(if (opened) "$contactName-এর চ্যাট খুলেছি।" else "$contactName খুঁজেছি। তালিকা থেকে সঠিক চ্যাটে চাপ দিন।")
+                                if (opened) {
+                                    pendingWhatsAppContact = contactName
+                                    awaitingWhatsAppMessage = true
+                                    speak("$contactName-এর চ্যাট খুলেছি। কী মেসেজ পাঠাবেন?")
+                                } else {
+                                    speak("$contactName খুঁজেছি। তালিকা থেকে সঠিক চ্যাটে চাপ দিন। তারপর মেসেজ বলুন।")
+                                }
                             }, 1000)
                         }
                     }, 500)
