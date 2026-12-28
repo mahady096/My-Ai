@@ -5,89 +5,135 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var accessibilityStatus: TextView
-    private lateinit var toggle: Button
+    private lateinit var toggle: TextView
     private val audioRequest = 71
     private val notificationRequest = 72
+    private val bg = Color.rgb(7, 14, 29)
+    private val panel = Color.rgb(17, 29, 49)
+    private val cyan = Color.rgb(77, 215, 255)
+    private val muted = Color.rgb(159, 178, 202)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = 0
+
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER
-            setPadding(28, 36, 28, 36)
-            setBackgroundColor(0xFF07111F.toInt())
+            setPadding(dp(22), dp(22), dp(22), dp(30))
         }
-        val title = TextView(this).apply {
-            text = "J A R V I S"
-            textSize = 30f
-            setTextColor(0xFF54D6FF.toInt())
-            gravity = android.view.Gravity.CENTER
+        scroll.addView(root)
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        status = TextView(this).apply {
-            text = "Jarvis প্রস্তুত।"
-            textSize = 18f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 28, 0, 20)
+        val mark = TextView(this).apply {
+            text = "✦"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(bg)
+            background = rounded(cyan, 18)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
         }
-        toggle = Button(this).apply {
-            text = "🎧 Hey Jarvis চালু করুন"
-            textSize = 18f
-            setOnClickListener { startJarvisService() }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(13), 0, 0, 0) }
+        brand.addView(label("JARVIS", 24f, Color.WHITE, true))
+        brand.addView(label("PERSONAL AI ASSISTANT", 10f, muted, true))
+        top.addView(mark)
+        top.addView(brand)
+        root.addView(top)
+        root.addView(space(24))
+
+        val hero = card()
+        hero.setPadding(dp(20), dp(20), dp(20), dp(20))
+        hero.addView(label("আপনার ব্যক্তিগত সহকারী", 21f, Color.WHITE, true))
+        hero.addView(label("কথা বলুন, নির্দেশ দিন—Jarvis সাহায্য করবে।", 13f, muted, false).apply { setPadding(0, dp(7), 0, 0) })
+        val state = TextView(this).apply {
+            text = "●  VOICE ASSISTANT"
+            textSize = 11f
+            letterSpacing = .08f
+            setTextColor(cyan)
+            background = rounded(Color.rgb(24, 55, 76), 30)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        val stop = Button(this).apply {
-            text = "⏹ Jarvis বন্ধ করুন"
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, JarvisService::class.java))
-                status.text = "Jarvis বন্ধ করা হয়েছে।"
-                toggle.text = "🎧 Hey Jarvis চালু করুন"
-            }
+        val stateRow = LinearLayout(this).apply { gravity = Gravity.START; setPadding(0, dp(17), 0, 0) }
+        stateRow.addView(state)
+        hero.addView(stateRow)
+        root.addView(hero)
+        root.addView(space(14))
+
+        val control = card()
+        control.addView(label("ভয়েস কন্ট্রোল", 17f, Color.WHITE, true))
+        status = label("Jarvis চালু করতে নিচের বাটনে চাপ দিন।", 13f, muted, false)
+        status.setPadding(0, dp(8), 0, dp(14))
+        control.addView(status)
+        toggle = actionButton("🎙  Hey Jarvis চালু করুন", cyan, bg) { startJarvisService() }
+        control.addView(toggle)
+        val stop = actionButton("■  Jarvis বন্ধ করুন", Color.rgb(39, 52, 73), Color.WHITE) {
+            stopService(Intent(this, JarvisService::class.java))
+            status.text = "Jarvis বন্ধ করা হয়েছে।"
+            toggle.text = "🎙  Hey Jarvis চালু করুন"
         }
-        val accessibilityTitle = TextView(this).apply {
-            text = "ফোন কন্ট্রোল অনুমতি"
-            textSize = 18f
-            setTextColor(0xFF54D6FF.toInt())
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 28, 0, 8)
+        val stopParams = LinearLayout.LayoutParams(-1, dp(50))
+        stopParams.topMargin = dp(9)
+        control.addView(stop, stopParams)
+        root.addView(control)
+        root.addView(space(14))
+
+        val permissions = card()
+        permissions.addView(label("ফোন কন্ট্রোল", 17f, Color.WHITE, true))
+        permissions.addView(label("স্ক্রিন পড়া, স্ক্রল করা ও দৃশ্যমান বাটনে চাপ দেওয়ার জন্য Accessibility অনুমতি প্রয়োজন।", 13f, muted, false).apply { setPadding(0, dp(7), 0, dp(12)) })
+        accessibilityStatus = label("", 13f, cyan, true)
+        permissions.addView(accessibilityStatus)
+        val access = actionButton("⚙  Accessibility সেটিংস", Color.rgb(31, 48, 72), Color.WHITE) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        accessibilityStatus = TextView(this).apply {
-            textSize = 14f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 0, 0, 12)
+        val accessParams = LinearLayout.LayoutParams(-1, dp(48))
+        accessParams.topMargin = dp(12)
+        permissions.addView(access, accessParams)
+        root.addView(permissions)
+        root.addView(space(14))
+
+        val commands = card()
+        commands.addView(label("যেভাবে নির্দেশ দেবেন", 17f, Color.WHITE, true))
+        val examples = listOf(
+            "“হেই জার্ভিস” — সহকারীকে ডাকুন",
+            "“ফেসবুক খোলো” — অ্যাপ চালু করুন",
+            "“নিচে স্ক্রল কর” — স্ক্রিন স্ক্রল করুন",
+            "“স্ক্রিনে কী লেখা আছে?” — দৃশ্যমান লেখা শুনুন",
+            "“হোমে যাও” / “ব্যাক যাও” — নেভিগেশন"
+        )
+        examples.forEach { item ->
+            val line = label("•  $item", 13f, Color.rgb(218, 228, 241), false)
+            line.setPadding(0, dp(9), 0, dp(3))
+            commands.addView(line)
         }
-        val accessibilityButton = Button(this).apply {
-            text = "Accessibility সেটিংস খুলুন"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        }
-        val help = TextView(this).apply {
-            text = "অনুমতি চালু করলে Jarvis দৃশ্যমান স্ক্রিনের লেখা পড়তে, স্ক্রল করতে এবং আপনার নির্দেশে দৃশ্যমান বোতামে ক্লিক করতে পারবে। সংবেদনশীল কাজের জন্য আলাদা নিশ্চিতকরণ লাগবে।"
-            textSize = 14f
-            setTextColor(0xFFB8C7D9.toInt())
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 20, 0, 0)
-        }
-        root.addView(title)
-        root.addView(status)
-        root.addView(toggle)
-        root.addView(stop)
-        root.addView(accessibilityTitle)
-        root.addView(accessibilityStatus)
-        root.addView(accessibilityButton)
-        root.addView(help)
-        setContentView(root)
+        root.addView(commands)
+        root.addView(space(18))
+        root.addView(label("Jarvis AI  •  Version 0.8.0", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(7), dp(8), 0)
+        })
+        setContentView(scroll)
         refreshAccessibilityStatus()
     }
 
@@ -99,9 +145,8 @@ class MainActivity : Activity() {
     private fun refreshAccessibilityStatus() {
         val component = ComponentName(this, JarvisAccessibilityService::class.java)
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            ?.split(':')
-            ?.any { it.equals(component.flattenToString(), ignoreCase = true) } == true
-        accessibilityStatus.text = if (enabled) "অনুমতি চালু আছে।" else "এখনো অনুমতি চালু করা হয়নি।"
+            ?.split(':')?.any { it.equals(component.flattenToString(), ignoreCase = true) } == true
+        accessibilityStatus.text = if (enabled) "●  অনুমতি চালু আছে" else "○  অনুমতি এখনো চালু হয়নি"
     }
 
     private fun startJarvisService() {
@@ -118,7 +163,7 @@ class MainActivity : Activity() {
             val intent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             status.text = "Jarvis চালু হচ্ছে। নোটিফিকেশন থেকে অবস্থা দেখুন।"
-            toggle.text = "Jarvis চালু আছে"
+            toggle.text = "✓  Jarvis চালু করার অনুরোধ পাঠানো হয়েছে"
         } catch (e: Exception) {
             status.text = "চালু করা যায়নি: ${e.message}"
         }
@@ -133,4 +178,41 @@ class MainActivity : Activity() {
             status.text = "Jarvis চালাতে প্রয়োজনীয় অনুমতি দিন।"
         }
     }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(17), dp(17), dp(17), dp(17))
+        background = rounded(panel, 20)
+    }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+        }
+
+    private fun actionButton(value: String, color: Int, textColor: Int, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(textColor)
+            setTypeface(typeface, Typeface.BOLD)
+            background = rounded(color, 15)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(52))
+        }
+
+    private fun rounded(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+
+    private fun space(height: Int): View = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(1, dp(height))
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
