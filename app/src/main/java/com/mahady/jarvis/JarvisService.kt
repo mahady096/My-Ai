@@ -286,7 +286,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }, 700)
                 }
             }
-            c.contains("স্ক্রিন পড়") || c.contains("স্ক্রিন পড়") || c.contains("read screen") -> {
+            c.contains("স্ক্রিন পড়") || c.contains("স্ক্রিন পড়") || c.contains("স্ক্রিনে কি লেখা") || c.contains("স্ক্রিনে কী লেখা") || c.contains("স্ক্রিনে কি লিখা") || c.contains("স্ক্রিনে কী লিখা") || c.contains("কি লেখা আছে") || c.contains("কী লেখা আছে") || c.contains("কি লিখা আছে") || c.contains("কী লিখা আছে") || c.contains("পর্দায় কি আছে") || c.contains("পর্দায় কী আছে") || c.contains("read screen") -> {
                 val snapshot = JarvisAccessibilityService.instance?.readVisibleScreen()
                 speak(snapshot?.take(3500) ?: "Accessibility চালু নেই অথবা স্ক্রিনের তথ্য পাওয়া যাচ্ছে না।")
             }
@@ -330,7 +330,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             c.contains("ইউটিউব") || c.contains("youtube") -> openApp("com.google.android.youtube", "ইউটিউব")
             c.contains("হোয়াটসঅ্যাপ") || c.contains("whatsapp") -> openApp("com.whatsapp", "হোয়াটসঅ্যাপ")
             c.contains("ফেসবুক") || c.contains("facebook") -> openApp("com.facebook.katana", "ফেসবুক")
-            c.contains("ক্রোম") || c.contains("chrome") -> openApp("com.android.chrome", "ক্রোম")
+            c.contains("ক্রোম") || c.contains("ক্রম") || c.contains("chrome") -> openApp("com.android.chrome", "ক্রোম")
             c.contains("ক্যামেরা") || c.contains("camera") -> openApp("com.android.camera2", "ক্যামেরা")
             c.startsWith("খোলো ") || c.startsWith("open ") || c.startsWith("চালু কর ") -> {
                 val name = command.substringAfter(' ').trim()
