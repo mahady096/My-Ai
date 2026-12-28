@@ -128,7 +128,23 @@ class MainActivity : Activity() {
         voiceRow.addView(male)
         voiceRow.addView(female)
         voiceCard.addView(voiceRow)
-        voiceCard.addView(label("নোট: ফোনের TTS ইঞ্জিনে আলাদা বাংলা কণ্ঠ না থাকলে পিচ পরিবর্তন করে পুরুষ/মহিলা ধাঁচের কণ্ঠ হবে।", 11f, muted, false).apply {
+        val testVoice = actionButton("▶  নির্বাচিত কণ্ঠ পরীক্ষা", Color.rgb(31, 48, 72), Color.WHITE) {
+            val intent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_UPDATE_VOICE)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            } catch (_: Exception) { status.text = "প্রথমে Jarvis চালু করুন, তারপর কণ্ঠ পরীক্ষা করুন।" }
+        }
+        val testParams = LinearLayout.LayoutParams(-1, dp(46))
+        testParams.topMargin = dp(10)
+        voiceCard.addView(testVoice, testParams)
+        val ttsSettings = actionButton("⚙  ফোনের TTS ভয়েজ সেটিংস", Color.rgb(31, 48, 72), Color.WHITE) {
+            try { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        val ttsParams = LinearLayout.LayoutParams(-1, dp(46))
+        ttsParams.topMargin = dp(8)
+        voiceCard.addView(ttsSettings, ttsParams)
+        voiceCard.addView(label("আসল মহিলা কণ্ঠ পেতে ফোনের Text-to-Speech সেটিংসে বাংলা Female voice ইনস্টল/নির্বাচন করতে হবে। ফোনে আলাদা মহিলা ভয়েজ না থাকলে শুধু পিচ বদলে আসল মহিলা কণ্ঠ তৈরি করা যায় না।", 11f, muted, false).apply {
             setPadding(0, dp(10), 0, 0)
         })
         root.addView(voiceCard)
@@ -154,6 +170,8 @@ class MainActivity : Activity() {
             "“হেই জার্ভিস” — সহকারীকে ডাকুন",
             "“ফেসবুক খোলো” — অ্যাপ চালু করুন",
             "“নিচে স্ক্রল কর” — স্ক্রিন স্ক্রল করুন",
+            "“৫ মিনিট টাইমার” — টাইমার চালু করুন",
+            "“ভলিউম ৫০” — শব্দের মাত্রা ঠিক করুন",
             "“স্ক্রিনে কী লেখা আছে?” — দৃশ্যমান লেখা শুনুন",
             "“হোমে যাও” / “ব্যাক যাও” — নেভিগেশন"
         )
@@ -164,7 +182,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.8.2", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 0.8.6", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
