@@ -47,6 +47,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var recognitionWatchdog: Runnable? = null
     private var processingCommand = false
     private var ttsReady = false
+    private var selectedVoiceStatus = ""
     private var pendingSpeech: String? = null
     private var whatsAppFlowActive = false
     private var awaitingWhatsAppMessage = false
@@ -79,9 +80,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         if (intent?.action == ACTION_UPDATE_VOICE) {
             if (ttsReady) {
-                applySelectedVoice()
-                val gender = getSharedPreferences("jarvis_settings", MODE_PRIVATE).getString("voice_gender", "female") ?: "female"
-                speak(if (gender == "male") "পুরুষ কণ্ঠ নির্বাচন করা হয়েছে।" else "মহিলা কণ্ঠ নির্বাচন করা হয়েছে।")
+                selectedVoiceStatus = applySelectedVoice()
+                speak(selectedVoiceStatus)
             }
             return START_STICKY
         }
@@ -324,6 +324,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val plugged = battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
                 speak(if (percent >= 0) "ব্যাটারি $percent শতাংশ" + if (plugged != 0) ", চার্জ হচ্ছে।" else "।" else "ব্যাটারির তথ্য পাওয়া যায়নি।")
             }
+            Regex("(?:ভলিউম|volume|শব্দ)\\s*[০-৯0-9]{1,3}").containsMatchIn(c) -> {
+                val digits = c.replace('০', '0').replace('১', '1').replace('২', '2').replace('৩', '3')
+                    .replace('৪', '4').replace('৫', '5').replace('৬', '6').replace('৭', '7')
+                    .replace('৮', '8').replace('৯', '9')
+                val percent = Regex("[0-9]{1,3}").find(digits)?.value?.toIntOrNull() ?: -1
+                if (percent !in 0..100) speak("ভলিউম ০ থেকে ১০০ শতাংশের মধ্যে বলুন।")
+                else {
+                    val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * percent / 100f).toInt(), AudioManager.FLAG_SHOW_UI)
+                    speak("ভলিউম " + percent + " শতাংশ করেছি।")
+                }
+            }
             c.contains("ভলিউম বাড়াও") || c.contains("ভলিউম বাড়াও") || c.contains("volume up") || c.contains("শব্দ বাড়াও") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as AudioManager
                 audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
@@ -385,6 +398,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }
                 }, 700)
             }
+            c.contains("টাইমার") || c.contains("timer") -> setTimerFromCommand(command)
             c.contains("অ্যালার্ম") || c.contains("alarm") -> setAlarmFromCommand(command)
             c.contains("সেটিং") || c.contains("settings") -> openSystemPage(android.provider.Settings.ACTION_SETTINGS, "সেটিংস খুলছি")
             c.contains("ওয়াইফাই") || c.contains("ওয়াইফাই") || c.contains("wifi") -> openSystemPage(android.provider.Settings.ACTION_WIFI_SETTINGS, "ওয়াইফাই সেটিংস খুলছি")
@@ -412,6 +426,39 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             else -> askJarvisAI(command)
         }
+    }
+
+    private fun setTimerFromCommand(command: String) {
+        val normalized = command
+            .replace('০', '0').replace('১', '1').replace('২', '2').replace('৩', '3')
+            .replace('৪', '4').replace('৫', '5').replace('৬', '6').replace('৭', '7')
+            .replace('৮', '8').replace('৯', '9')
+        val match = Regex("(\\d{1,3})\\s*(সেকেন্ড|সেকেন্ডের|মিনিট|মিনিটের|ঘণ্টা|ঘন্টা|hour|hours|min|minutes|sec|seconds)", RegexOption.IGNORE_CASE)
+            .find(normalized)
+        if (match == null) {
+            speak("কত সময়ের টাইমার দেব? যেমন ৫ মিনিট বা ৩০ সেকেন্ড।")
+            return
+        }
+        val amount = match.groupValues[1].toIntOrNull() ?: 0
+        val unit = match.groupValues[2].lowercase(Locale.ROOT)
+        val seconds = when {
+            unit.startsWith("ঘ") || unit.startsWith("hour") -> amount * 3600
+            unit.startsWith("ম") || unit.startsWith("min") -> amount * 60
+            else -> amount
+        }
+        if (seconds !in 1..86400) {
+            speak("টাইমারের সময় ১ সেকেন্ড থেকে ২৪ ঘণ্টার মধ্যে দিন।")
+            return
+        }
+        val timer = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis Timer")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        speak(amount.toString() + " " + match.groupValues[2] + " টাইমার চালু করছি।")
+        handler.postDelayed({
+            try { startActivity(timer) } catch (_: Exception) { speak("এই ফোনে টাইমার অ্যাপ পাওয়া যায়নি।") }
+        }, 500)
     }
 
     private fun setAlarmFromCommand(command: String) {
@@ -616,23 +663,38 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun applySelectedVoice() {
+    private fun applySelectedVoice(): String {
         val gender = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
             .getString("voice_gender", "female") ?: "female"
         val wanted = if (gender == "male") "male" else "female"
-        val languageVoices = tts.voices?.filter { it.locale.language == "bn" }.orEmpty()
-        val matching = languageVoices.firstOrNull { voice ->
-            voice.name.contains(wanted, ignoreCase = true) ||
-                voice.features.any { it.contains("gender=$wanted", ignoreCase = true) }
+        val bengaliVoices = tts.voices
+            ?.filter { it.locale.language.equals("bn", ignoreCase = true) }
+            ?.sortedBy { it.isNetworkConnectionRequired }
+            .orEmpty()
+        fun genderMatches(voice: android.speech.tts.Voice): Boolean {
+            val name = voice.name.lowercase(Locale.ROOT)
+            val features = voice.features.joinToString(" ").lowercase(Locale.ROOT)
+            return if (wanted == "female") {
+                name.contains("female") || features.contains("gender=female") || features.contains("female")
+            } else {
+                (name.contains("male") && !name.contains("female")) || features.contains("gender=male")
+            }
         }
-        if (matching != null) {
-            tts.voice = matching
-            tts.setPitch(1.0f)
-        } else {
-            // Fallback when the installed Bengali TTS engine exposes only one voice.
-            tts.setPitch(if (gender == "male") 0.78f else 1.32f)
+        val selected = bengaliVoices.firstOrNull { genderMatches(it) }
+        val fallback = bengaliVoices.firstOrNull()
+        val chosen = selected ?: fallback
+        if (chosen != null) try { tts.voice = chosen } catch (_: Exception) {}
+        tts.setPitch(if (selected != null) 1.0f else if (wanted == "female") 1.12f else 0.92f)
+        tts.setSpeechRate(0.94f)
+        return when {
+            selected != null && wanted == "female" -> "বাংলা মহিলা ভয়েজ চালু করেছি।"
+            selected != null -> "বাংলা পুরুষ ভয়েজ চালু করেছি।"
+            wanted == "female" && fallback != null ->
+                "এই ফোনের TTS-এ আলাদা বাংলা মহিলা ভয়েজ পাওয়া যায়নি। আপাতত ইনস্টল করা বাংলা ভয়েজ ব্যবহার করছি। ফোনের TTS সেটিংসে বাংলা মহিলা ভয়েজ ইনস্টল করুন।"
+            wanted == "male" && fallback != null ->
+                "আলাদা বাংলা পুরুষ ভয়েজ পাওয়া যায়নি। ইনস্টল করা বাংলা ভয়েজ ব্যবহার করছি।"
+            else -> "বাংলা ভয়েজ পাওয়া যায়নি। ফোনের Text-to-Speech সেটিংসে বাংলা ভয়েজ ইনস্টল করুন।"
         }
-        tts.setSpeechRate(0.95f)
     }
 
     private fun speak(message: String) {
@@ -667,7 +729,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts.setLanguage(Locale("en", "US"))
             }
-            applySelectedVoice()
+            selectedVoiceStatus = applySelectedVoice()
             ttsReady = true
             pendingSpeech?.let {
                 pendingSpeech = null
