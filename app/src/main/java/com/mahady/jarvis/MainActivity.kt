@@ -98,6 +98,44 @@ class MainActivity : Activity() {
         root.addView(control)
         root.addView(space(14))
 
+        val voiceCard = card()
+        voiceCard.addView(label("কণ্ঠ নির্বাচন", 17f, Color.WHITE, true))
+        voiceCard.addView(label("Jarvis কোন ধরনের কণ্ঠে কথা বলবে তা বেছে নিন।", 13f, muted, false).apply {
+            setPadding(0, dp(7), 0, dp(12))
+        })
+        val voicePrefs = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+        val selectedVoice = voicePrefs.getString("voice_gender", "female") ?: "female"
+        val voiceRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val male = actionButton("♂  পুরুষ কণ্ঠ", if (selectedVoice == "male") cyan else Color.rgb(31, 48, 72),
+            if (selectedVoice == "male") bg else Color.WHITE) {
+            voicePrefs.edit().putString("voice_gender", "male").apply()
+            status.text = "পুরুষ কণ্ঠ নির্বাচন হয়েছে। Jarvis বন্ধ করে আবার চালু করুন।"
+            recreate()
+        }
+        val female = actionButton("♀  মহিলা কণ্ঠ", if (selectedVoice == "female") cyan else Color.rgb(31, 48, 72),
+            if (selectedVoice == "female") bg else Color.WHITE) {
+            voicePrefs.edit().putString("voice_gender", "female").apply()
+            status.text = "মহিলা কণ্ঠ নির্বাচন হয়েছে। Jarvis বন্ধ করে আবার চালু করুন।"
+            recreate()
+        }
+        val maleParams = LinearLayout.LayoutParams(0, dp(50), 1f)
+        maleParams.marginEnd = dp(6)
+        male.layoutParams = maleParams
+        val femaleParams = LinearLayout.LayoutParams(0, dp(50), 1f)
+        femaleParams.marginStart = dp(6)
+        female.layoutParams = femaleParams
+        voiceRow.addView(male)
+        voiceRow.addView(female)
+        voiceCard.addView(voiceRow)
+        voiceCard.addView(label("নোট: ফোনের TTS ইঞ্জিনে আলাদা বাংলা কণ্ঠ না থাকলে পিচ পরিবর্তন করে পুরুষ/মহিলা ধাঁচের কণ্ঠ হবে।", 11f, muted, false).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        root.addView(voiceCard)
+        root.addView(space(14))
+
         val permissions = card()
         permissions.addView(label("ফোন কন্ট্রোল", 17f, Color.WHITE, true))
         permissions.addView(label("স্ক্রিন পড়া, স্ক্রল করা ও দৃশ্যমান বাটনে চাপ দেওয়ার জন্য Accessibility অনুমতি প্রয়োজন।", 13f, muted, false).apply { setPadding(0, dp(7), 0, dp(12)) })
