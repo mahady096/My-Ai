@@ -1,0 +1,18 @@
+Jarvis AI (My-Ai)
+Copyright (C) 2026 My-Ai contributors
+
+This project incorporates and adapts code from:
+Jarvis — https://github.com/judejulius/jarvis
+Copyright (C) 2026 Mohammad Joud Julius
+
+The upstream project is licensed under the GNU General Public License
+version 3 (GPL-3.0-only). Its original copyright and license notices
+must be retained in any copied or adapted portions.
+
+This repository's combined derivative work is distributed under GPL-3.0.
+See LICENSE for the full license text. Third-party libraries and models
+retain their own licenses; review their notices before redistribution.
+
+The upstream project also includes code contributed under MIT terms.
+Those portions retain their original MIT notices as described in the
+upstream NOTICE file.
