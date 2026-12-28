@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -43,13 +42,6 @@ class MainActivity : Activity() {
             textSize = 18f
             setOnClickListener { startJarvisService() }
         }
-        val phoneControl = Button(this).apply {
-            text = "📱 ফোন নিয়ন্ত্রণ চালু / সেটিংস"
-            setOnClickListener {
-                status.text = "Accessibility সেটিংসে Jarvis ফোন নিয়ন্ত্রণ চালু করুন। এটি ঐচ্ছিক এবং আপনি নিজে অনুমতি দেবেন।"
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        }
         val stop = Button(this).apply {
             text = "⏹ Jarvis বন্ধ করুন"
             setOnClickListener {
@@ -59,7 +51,7 @@ class MainActivity : Activity() {
             }
         }
         val help = TextView(this).apply {
-            text = "ভয়েস চালু করার পর অ্যাপ বন্ধ করলেও Jarvis নোটিফিকেশনসহ শুনবে। ফোন নিয়ন্ত্রণের অনুমতি Android Settings থেকে আলাদাভাবে চালু করতে হবে।"
+            text = "ভয়েস চালু করার পর অ্যাপ মিনিমাইজ বা স্ক্রিন লক করলেও Jarvis নোটিফিকেশনসহ শুনবে। এই পরীক্ষামূলক সংস্করণে অন্য অ্যাপের স্ক্রিন পড়া বা বাটনে ক্লিক করার Accessibility সুবিধা নেই।"
             textSize = 15f
             setTextColor(0xFFB8C7D9.toInt())
             gravity = android.view.Gravity.CENTER
@@ -68,18 +60,9 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(status)
         root.addView(toggle)
-        root.addView(phoneControl)
         root.addView(stop)
         root.addView(help)
         setContentView(root)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        if (enabled.contains(packageName, ignoreCase = true)) {
-            status.text = "ফোন নিয়ন্ত্রণের Accessibility অনুমতি চালু আছে।"
-        }
     }
 
     private fun startJarvisService() {
