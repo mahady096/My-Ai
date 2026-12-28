@@ -290,10 +290,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val snapshot = JarvisAccessibilityService.instance?.readVisibleScreen()
                 speak(snapshot?.take(3500) ?: "Accessibility চালু নেই অথবা স্ক্রিনের তথ্য পাওয়া যাচ্ছে না।")
             }
-            c.contains("স্ক্রল নিচে") || c.contains("নিচে স্ক্রল") || c.contains("scroll down") -> {
+            c.contains("স্ক্রল নিচে") || c.contains("নিচে স্ক্রল") || c.contains("নিচে কর") || c.contains("নিচে যাও") || c.contains("আরও নিচে") || c.contains("আরো নিচে") || c.contains("scroll down") || c.contains("scroll lower") -> {
                 speak(if (JarvisAccessibilityService.instance?.scrollForward() == true) "নিচে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি।")
             }
-            c.contains("স্ক্রল উপরে") || c.contains("উপরে স্ক্রল") || c.contains("scroll up") -> {
+            c.contains("স্ক্রল উপরে") || c.contains("উপরে স্ক্রল") || c.contains("উপরে কর") || c.contains("উপরে যাও") || c.contains("আরও উপরে") || c.contains("আরো উপরে") || c.contains("scroll up") || c.contains("scroll higher") -> {
                 speak(if (JarvisAccessibilityService.instance?.scrollBackward() == true) "উপরে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি।")
             }
             c == "পেছনে যাও" || c == "back" || c == "ব্যাক" -> {
