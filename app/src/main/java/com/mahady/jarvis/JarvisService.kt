@@ -30,6 +30,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     companion object {
         const val ACTION_START = "com.mahady.jarvis.START"
         const val ACTION_STOP = "com.mahady.jarvis.STOP"
+        const val ACTION_UPDATE_VOICE = "com.mahady.jarvis.UPDATE_VOICE"
         private const val CHANNEL_ID = "jarvis_voice_assistant"
         private const val NOTIFICATION_ID = 4101
     }
@@ -70,6 +71,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (intent?.action == ACTION_STOP) {
             stopAssistant()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_UPDATE_VOICE) {
+            if (ttsReady) {
+                applySelectedVoice()
+                val gender = getSharedPreferences("jarvis_settings", MODE_PRIVATE).getString("voice_gender", "female") ?: "female"
+                speak(if (gender == "male") "পুরুষ কণ্ঠ নির্বাচন করা হয়েছে।" else "মহিলা কণ্ঠ নির্বাচন করা হয়েছে।")
+            }
+            return START_STICKY
         }
         if (!active) {
             val notification = buildNotification()
@@ -296,7 +305,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             c.contains("স্ক্রল উপরে") || c.contains("উপরে স্ক্রল") || c.contains("উপরে কর") || c.contains("উপরে যাও") || c.contains("আরও উপরে") || c.contains("আরো উপরে") || c.contains("scroll up") || c.contains("scroll higher") -> {
                 speak(if (JarvisAccessibilityService.instance?.scrollBackward() == true) "উপরে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি।")
             }
-            c == "পেছনে যাও" || c == "back" || c == "ব্যাক" -> {
+            c == "পেছনে যাও" || c == "পিছনে যাও" || c == "ব্যাক যাও" ||
+                c == "ব্যাক" || c == "back" || c == "go back" ||
+                c.contains("ব্যাক যাও") || c.contains("পেছনে ফিরে যাও") ||
+                c.contains("আগের পেজে যাও") || c.contains("আগের পাতায় যাও") -> {
                 speak(if (JarvisAccessibilityService.instance?.goBack() == true) "পেছনে যাচ্ছি।" else "কাজটি করা যায়নি।")
             }
             c == "হোমে যাও" || c == "home" -> {
@@ -468,7 +480,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             tts.setPitch(1.0f)
         } else {
             // Fallback when the installed Bengali TTS engine exposes only one voice.
-            tts.setPitch(if (gender == "male") 0.82f else 1.18f)
+            tts.setPitch(if (gender == "male") 0.78f else 1.32f)
         }
         tts.setSpeechRate(0.95f)
     }
