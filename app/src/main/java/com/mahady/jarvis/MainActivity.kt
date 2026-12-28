@@ -2,16 +2,19 @@ package com.mahady.jarvis
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var accessibilityStatus: TextView
     private lateinit var toggle: Button
     private val audioRequest = 71
     private val notificationRequest = 72
@@ -35,7 +38,7 @@ class MainActivity : Activity() {
             textSize = 18f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = android.view.Gravity.CENTER
-            setPadding(0, 28, 0, 28)
+            setPadding(0, 28, 0, 20)
         }
         toggle = Button(this).apply {
             text = "🎧 Hey Jarvis চালু করুন"
@@ -50,19 +53,55 @@ class MainActivity : Activity() {
                 toggle.text = "🎧 Hey Jarvis চালু করুন"
             }
         }
+        val accessibilityTitle = TextView(this).apply {
+            text = "ফোন কন্ট্রোল অনুমতি"
+            textSize = 18f
+            setTextColor(0xFF54D6FF.toInt())
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 28, 0, 8)
+        }
+        accessibilityStatus = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 0, 0, 12)
+        }
+        val accessibilityButton = Button(this).apply {
+            text = "Accessibility সেটিংস খুলুন"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
         val help = TextView(this).apply {
-            text = "ভয়েস চালু করার পর অ্যাপ মিনিমাইজ বা স্ক্রিন লক করলেও Jarvis নোটিফিকেশনসহ শুনবে। এই পরীক্ষামূলক সংস্করণে অন্য অ্যাপের স্ক্রিন পড়া বা বাটনে ক্লিক করার Accessibility সুবিধা নেই।"
-            textSize = 15f
+            text = "অনুমতি চালু করলে Jarvis দৃশ্যমান স্ক্রিনের লেখা পড়তে, স্ক্রল করতে এবং আপনার নির্দেশে দৃশ্যমান বোতামে ক্লিক করতে পারবে। সংবেদনশীল কাজের জন্য আলাদা নিশ্চিতকরণ লাগবে।"
+            textSize = 14f
             setTextColor(0xFFB8C7D9.toInt())
             gravity = android.view.Gravity.CENTER
-            setPadding(0, 28, 0, 0)
+            setPadding(0, 20, 0, 0)
         }
         root.addView(title)
         root.addView(status)
         root.addView(toggle)
         root.addView(stop)
+        root.addView(accessibilityTitle)
+        root.addView(accessibilityStatus)
+        root.addView(accessibilityButton)
         root.addView(help)
         setContentView(root)
+        refreshAccessibilityStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::accessibilityStatus.isInitialized) refreshAccessibilityStatus()
+    }
+
+    private fun refreshAccessibilityStatus() {
+        val component = ComponentName(this, JarvisAccessibilityService::class.java)
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')
+            ?.any { it.equals(component.flattenToString(), ignoreCase = true) } == true
+        accessibilityStatus.text = if (enabled) "অনুমতি চালু আছে।" else "এখনো অনুমতি চালু করা হয়নি।"
     }
 
     private fun startJarvisService() {
