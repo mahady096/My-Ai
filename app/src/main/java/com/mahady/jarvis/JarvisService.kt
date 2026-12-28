@@ -254,6 +254,38 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val now = java.text.SimpleDateFormat("hh:mm a", Locale("bn", "BD")).format(java.util.Date())
                 speak("এখন সময় $now")
             }
+            c.contains("তারিখ") || c.contains("আজ কত") || c.contains("date") -> {
+                val today = java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("bn", "BD")).format(java.util.Date())
+                speak("আজ $today")
+            }
+            c.contains("ব্যাটারি") || c.contains("battery") || c.contains("চার্জ কত") -> {
+                val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+                val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+                val plugged = battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+                speak(if (percent >= 0) "ব্যাটারি $percent শতাংশ" + if (plugged != 0) ", চার্জ হচ্ছে।" else "।" else "ব্যাটারির তথ্য পাওয়া যায়নি।")
+            }
+            c.contains("পেছনে যাও") || c.contains("back যাও") || c == "back" -> {
+                val ok = JarvisAccessibilityService.instance?.goBack() == true
+                speak(if (ok) "আগের স্ক্রিনে যাচ্ছি।" else "ফোন নিয়ন্ত্রণের Accessibility অনুমতি চালু করুন।")
+            }
+            c.contains("হোমে যাও") || c.contains("home যাও") || c == "home" -> {
+                val ok = JarvisAccessibilityService.instance?.goHome() == true
+                speak(if (ok) "হোম স্ক্রিনে যাচ্ছি।" else "ফোন নিয়ন্ত্রণের Accessibility অনুমতি চালু করুন।")
+            }
+            c.contains("নিচে স্ক্রল") || c.contains("scroll down") -> {
+                val ok = JarvisAccessibilityService.instance?.scrollForward() == true
+                speak(if (ok) "নিচে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি। Accessibility অনুমতি এবং একটি স্ক্রলযোগ্য স্ক্রিন প্রয়োজন।")
+            }
+            c.contains("উপরে স্ক্রল") || c.contains("scroll up") -> {
+                val ok = JarvisAccessibilityService.instance?.scrollBackward() == true
+                speak(if (ok) "উপরে স্ক্রল করেছি।" else "স্ক্রল করা যায়নি। Accessibility অনুমতি এবং একটি স্ক্রলযোগ্য স্ক্রিন প্রয়োজন।")
+            }
+            c.contains("স্ক্রিনে কি") || c.contains("স্ক্রিনে কী") || c.contains("পর্দায় কি") || c.contains("পর্দায় কী") || c.contains("read screen") -> {
+                val screen = JarvisAccessibilityService.instance?.readVisibleScreen()
+                speak(screen?.takeIf { it.isNotBlank() } ?: "স্ক্রিন পড়তে Accessibility অনুমতি চালু করুন।")
+            }
             c.contains("ভলিউম বাড়াও") || c.contains("ভলিউম বাড়াও") || c.contains("volume up") || c.contains("শব্দ বাড়াও") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as AudioManager
                 audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
@@ -374,7 +406,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             } catch (e: Exception) {
                 handler.post {
                     processingCommand = false
-                    speak("দুঃখিত, ${e.message ?: "সংযোগে সমস্যা হয়েছে।"}")
+                    speak("ইন্টারনেট বা AI সার্ভারে সংযোগ নেই। এই কাজটি অফলাইনে করতে পারছি না। সময়, তারিখ, ব্যাটারি, ভলিউম, অ্যাপ খোলা, ডায়ালার, অ্যালার্ম এবং অনুমোদিত স্ক্রিন নিয়ন্ত্রণ অফলাইনে ব্যবহার করতে পারবেন।")
                 }
             } finally {
                 connection?.disconnect()
