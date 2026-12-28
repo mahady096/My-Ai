@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Assemble JarvisService.kt from chunks
+        run: bash build-helpers/assemble-jarvis-service.sh
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
