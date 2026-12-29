@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private lateinit var toggle: TextView
     private val audioRequest = 71
     private val notificationRequest = 72
+    private val cameraRequest = 73
     private val bg = Color.rgb(7, 14, 29)
     private val panel = Color.rgb(17, 29, 49)
     private val cyan = Color.rgb(77, 215, 255)
@@ -233,6 +234,10 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioRequest)
             return
         }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), cameraRequest)
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequest)
@@ -252,6 +257,9 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if ((requestCode == audioRequest || requestCode == notificationRequest) &&
             grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+            startJarvisService()
+        } else if (requestCode == cameraRequest) {
+            // Camera permission is optional for voice assistant startup; it enables offline flashlight control.
             startJarvisService()
         } else if (requestCode == audioRequest || requestCode == notificationRequest) {
             status.text = "Jarvis চালাতে প্রয়োজনীয় অনুমতি দিন।"
