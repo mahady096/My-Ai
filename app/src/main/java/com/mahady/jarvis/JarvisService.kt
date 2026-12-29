@@ -294,6 +294,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun looksLikeDirectCommand(c: String): Boolean {
         if (c.isBlank()) return false
         val keys = listOf(
+            "টর্চ", "ফ্ল্যাশ", "flashlight", "torch",
             "ব্যাটারি", "battery", "চার্জ",
             "ভলিউম", "volume", "শব্দ বাড়া", "শব্দ বাড়া", "শব্দ কমা",
             "সময়", "সময়", "কয়টা", "কতটা বাজে", "time",
@@ -396,6 +397,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         // 2) App open / messaging
         // 3) Only then fall back to cloud AI for questions/chat
         when {
+            // ---- Flashlight / torch (offline) ----
+            hasAny(c, "টর্চ চালু", "ফ্ল্যাশলাইট চালু", "ফ্ল্যাশ লাইট চালু", "লাইট জ্বালাও", "টর্চ অন", "flashlight on", "torch on", "turn on flashlight") -> {
+                setFlashlight(true)
+            }
+            hasAny(c, "টর্চ বন্ধ", "ফ্ল্যাশলাইট বন্ধ", "ফ্ল্যাশ লাইট বন্ধ", "লাইট নেভাও", "টর্চ অফ", "flashlight off", "torch off", "turn off flashlight") -> {
+                setFlashlight(false)
+            }
+            hasAny(c, "টর্চ", "ফ্ল্যাশলাইট", "ফ্ল্যাশ লাইট", "flashlight", "torch") -> {
+                speak("টর্চ চালু করতে বলুন টর্চ চালু, বন্ধ করতে বলুন টর্চ বন্ধ।")
+            }
+
             // ---- Time / Date ----
             hasAny(c, "এখন কয়টা", "এখন কতটা", "সময় কত", "সময় কত", "কয়টা বাজে", "কতটা বাজে", "time now", "what time") ||
                 (hasAny(c, "সময়", "সময়", "time") && !hasAny(c, "টাইমার", "timer", "অ্যালার্ম", "alarm")) -> {
@@ -923,6 +935,32 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 speak("WhatsApp খুলতে সমস্যা হয়েছে।")
             }
         }, 500)
+    }
+
+    private fun setFlashlight(enabled: Boolean) {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            speak("টর্চ ব্যবহারের জন্য ক্যামেরা অনুমতি দিন। Jarvis অ্যাপ খুলে অনুমতি দিন, তারপর আবার বলুন।")
+            handler.postDelayed({
+                try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                catch (_: Exception) {}
+            }, 700)
+            return
+        }
+        try {
+            val cameraManager = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id)
+                    .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (cameraId == null) {
+                speak("এই ফোনে ক্যামেরার ফ্ল্যাশ পাওয়া যায়নি।")
+                return
+            }
+            cameraManager.setTorchMode(cameraId, enabled)
+            speak(if (enabled) "টর্চ চালু করেছি।" else "টর্চ বন্ধ করেছি।")
+        } catch (_: Exception) {
+            speak("টর্চ পরিবর্তন করা যায়নি। ক্যামেরা অনুমতি ও অন্য কোনো ক্যামেরা অ্যাপ চালু আছে কি না দেখুন।")
+        }
     }
 
     private fun openApp(packageName: String, label: String) {
