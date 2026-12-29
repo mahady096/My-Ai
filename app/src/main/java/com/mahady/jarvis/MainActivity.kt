@@ -259,8 +259,15 @@ class MainActivity : Activity() {
             grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             startJarvisService()
         } else if (requestCode == cameraRequest) {
-            // Camera permission is optional for voice assistant startup; it enables offline flashlight control.
-            startJarvisService()
+            // Camera permission is optional; start voice assistant even if it is denied.
+            try {
+                val intent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_START)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                status.text = "Jarvis চালু হচ্ছে। টর্চের জন্য ক্যামেরা অনুমতি প্রয়োজন।"
+                toggle.text = "✓  Jarvis চালু করার অনুরোধ পাঠানো হয়েছে"
+            } catch (_: Exception) {
+                status.text = "Jarvis চালু করা যায়নি। আবার চেষ্টা করুন।"
+            }
         } else if (requestCode == audioRequest || requestCode == notificationRequest) {
             status.text = "Jarvis চালাতে প্রয়োজনীয় অনুমতি দিন।"
         }
