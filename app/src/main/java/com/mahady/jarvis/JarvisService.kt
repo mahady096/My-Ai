@@ -455,9 +455,36 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 speak("শব্দ চালু করেছি।")
             }
 
-            // ---- Brightness (open settings — full control needs WRITE_SETTINGS) ----
+            // ---- Brightness: direct percentage control when the user grants special access ----
+            Regex("(?:ব্রাইটনেস|brightness|উজ্জ্বলতা)\\s*[০-৯0-9]{1,3}").containsMatchIn(c) ||
+                Regex("(?:ব্রাইটনেস|brightness|উজ্জ্বলতা).{0,12}(?:শতাংশ|percent|%)").containsMatchIn(c) -> {
+                val percent = Regex("[0-9]{1,3}").find(bnDigitsToAscii(c))?.value?.toIntOrNull() ?: -1
+                if (percent !in 1..100) {
+                    speak("ব্রাইটনেস ১ থেকে ১০০ শতাংশের মধ্যে বলুন।")
+                } else if (!android.provider.Settings.System.canWrite(this)) {
+                    speak("স্ক্রিনের উজ্জ্বলতা নিয়ন্ত্রণের অনুমতি দিন।")
+                    handler.postDelayed({
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {
+                            openSystemPage(android.provider.Settings.ACTION_DISPLAY_SETTINGS, "ডিসপ্লে সেটিংস খুলছি।")
+                        }
+                    }, 700)
+                } else {
+                    val value = (percent * 255 / 100).coerceIn(1, 255)
+                    val changed = try {
+                        android.provider.Settings.System.putInt(contentResolver,
+                            android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) &&
+                        android.provider.Settings.System.putInt(contentResolver,
+                            android.provider.Settings.System.SCREEN_BRIGHTNESS, value)
+                    } catch (_: Exception) { false }
+                    speak(if (changed) "স্ক্রিনের ব্রাইটনেস $percent শতাংশ করেছি।" else "ব্রাইটনেস পরিবর্তন করা যায়নি।")
+                }
+            }
             hasAny(c, "ব্রাইটনেস", "brightness", "উজ্জ্বলতা", "স্ক্রিন উজ্জ্বল") -> {
-                openSystemPage(android.provider.Settings.ACTION_DISPLAY_SETTINGS, "ডিসপ্লে সেটিংস খুলছি। উজ্জ্বলতা সেখান থেকে ঠিক করুন।")
+                openSystemPage(android.provider.Settings.ACTION_DISPLAY_SETTINGS, "ডিসপ্লে সেটিংস খুলছি।")
             }
 
             // ---- Call / Dial ----
