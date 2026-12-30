@@ -22,6 +22,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var accessibilityStatus: TextView
     private lateinit var toggle: TextView
+    private lateinit var contactStatus: TextView
+    private val contactsRequest = 74
     private val audioRequest = 71
     private val notificationRequest = 72
     private val cameraRequest = 73
@@ -97,6 +99,21 @@ class MainActivity : Activity() {
         stopParams.topMargin = dp(9)
         control.addView(stop, stopParams)
         root.addView(control)
+        root.addView(space(14))
+
+        val smartCall = card()
+        smartCall.addView(label("✦  স্মার্ট কলিং", 18f, Color.WHITE, true))
+        smartCall.addView(label("নাম বলেই ফোনের কন্টাক্ট খুঁজুন। কল করার আগে ডায়ালার খুলবে—শেষ সিদ্ধান্ত আপনার।", 13f, muted, false).apply { setPadding(0, dp(7), 0, dp(10)) })
+        contactStatus = label("", 12f, cyan, true)
+        smartCall.addView(contactStatus)
+        val contacts = actionButton("♧  কন্টাক্ট অনুমতি দিন", Color.rgb(31, 48, 72), Color.WHITE) {
+            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) refreshContactStatus()
+            else requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsRequest)
+        }
+        contacts.layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) }
+        smartCall.addView(contacts)
+        smartCall.addView(label("বলুন: “হাসানকে কল কর” অথবা “কল কর 01XXXXXXXXX”", 11f, muted, false).apply { setPadding(0, dp(10), 0, 0) })
+        root.addView(smartCall)
         root.addView(space(14))
 
         val voiceCard = card()
@@ -194,18 +211,20 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.9.4", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 0.9.6", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
         })
         setContentView(scroll)
         refreshAccessibilityStatus()
+        refreshContactStatus()
     }
 
     override fun onResume() {
         super.onResume()
         if (::accessibilityStatus.isInitialized) refreshAccessibilityStatus()
+        if (::contactStatus.isInitialized) refreshContactStatus()
     }
 
     private fun refreshAccessibilityStatus() {
@@ -213,6 +232,10 @@ class MainActivity : Activity() {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.split(':')?.any { it.equals(component.flattenToString(), ignoreCase = true) } == true
         accessibilityStatus.text = if (enabled) "●  অনুমতি চালু আছে" else "○  অনুমতি এখনো চালু হয়নি"
+    }
+
+    private fun refreshContactStatus() {
+        contactStatus.text = if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) "● কন্টাক্ট অনুমতি চালু আছে" else "○ কন্টাক্ট অনুমতি প্রয়োজন"
     }
 
     private fun restartJarvisForVoiceChange(gender: String) {
@@ -255,7 +278,8 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if ((requestCode == audioRequest || requestCode == notificationRequest) &&
+        if (requestCode == contactsRequest) { refreshContactStatus() }
+        else if ((requestCode == audioRequest || requestCode == notificationRequest) &&
             grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             startJarvisService()
         } else if (requestCode == cameraRequest) {
