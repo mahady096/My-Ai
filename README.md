@@ -22,3 +22,11 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - Say “আমার নোট কী কী?” to hear recent notes.
 - Say “সব নোট মুছে দাও” to clear saved notes.
 - Say “১০ মিনিট পর পানি খেতে মনে করিয়ে দাও” to schedule a local reminder notification. Reminders are scheduled locally and do not need AI or network access.
+
+
+## Communication and Accessibility improvements (v0.9.8)
+
+- Contact-aware SMS drafts: say “Happy কে SMS কর তুমি কেমন আছো”. Jarvis resolves the saved contact and opens the SMS draft; the user reviews and taps Send.
+- Bengali future-tense variants are accepted for combined WhatsApp requests. WhatsApp messages still require spoken confirmation and a manual Send tap inside WhatsApp.
+- Scrolling first uses Android accessibility scroll actions, then falls back to a visible swipe gesture when an app does not expose a scroll container.
+- Existing wake words, foreground microphone service, lock-screen behavior, Bangla voice, and offline device commands remain the foundation.
