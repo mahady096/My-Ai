@@ -27,7 +27,7 @@ This roadmap grows Jarvis incrementally while preserving the currently working w
 
 ## Phase 2 — communication
 
-- Improve WhatsApp contact search and voice-message composition.
+- Improve WhatsApp contact search and voice-message composition.\n- Added future-tense Bengali parsing for combined WhatsApp requests; send remains user-confirmed.\n- Added contact-aware SMS draft flow; user manually taps Send.
 - Add SMS composition and open the system messaging app with recipient and draft text prefilled where supported.
 - Read back message content and require confirmation before sending.
 - Do not silently send or expose message contents in logs.
@@ -41,7 +41,7 @@ This roadmap grows Jarvis incrementally while preserving the currently working w
 
 ## Phase 4 — memory and personal secretary\n\nImplemented initial local notes and relative-time reminders in v0.9.8: notes use app-private storage; reminders use Android AlarmManager and local notifications. The next increment should add a notes management screen, edit/delete individual notes, calendar-time reminders, and boot rescheduling.
 
-- Add local user-approved notes, reminders, routines, and preferences.
+- Added local user-approved notes, relative-time reminders, dashboard preview, and clear-all confirmation in v0.9.8.\n- Still planned: individual note edit/delete, calendar-time reminders, boot rescheduling, routine builder, and preferences UI.
 - Store local data on-device; provide view, edit, export, and delete controls.
 - Use Android AlarmManager/notifications for reminders; do not depend on AI or network for scheduled local reminders.
 - Ask before storing personal details or creating recurring actions.
