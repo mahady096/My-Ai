@@ -205,6 +205,39 @@ class MainActivity : Activity() {
         root.addView(permissions)
         root.addView(space(14))
 
+        val orbCard = card()
+        orbCard.addView(label("Floating Orb", 17f, Color.WHITE, true))
+        orbCard.addView(label("স্ক্রিনের ওপর ছোট Jarvis বাটন দেখাবে। টেনে সরাতে পারবেন; চাপ দিলে Jarvis অ্যাপ খুলবে। এটি নিজে থেকে স্ক্রিন রেকর্ড বা মাইক্রোফোন চালু করে না।", 13f, muted, false).apply {
+            setPadding(0, dp(7), 0, dp(12))
+        })
+        val startOrb = actionButton("✦  Floating Orb চালু করুন", Color.rgb(31, 48, 72), Color.WHITE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + packageName)))
+                    status.text = "Jarvis-এর ওপর অন্য অ্যাপের উপরে দেখানোর অনুমতি দিন, তারপর আবার চালু করুন।"
+                } catch (_: Exception) {
+                    status.text = "Overlay অনুমতির সেটিংস খোলা যায়নি।"
+                }
+            } else {
+                try {
+                    startService(Intent(this, JarvisFloatingOrbService::class.java))
+                    status.text = "Floating Orb চালু হয়েছে।"
+                } catch (_: Exception) {
+                    status.text = "Floating Orb চালু করা যায়নি।"
+                }
+            }
+        }
+        orbCard.addView(startOrb)
+        val stopOrb = actionButton("Floating Orb বন্ধ করুন", Color.rgb(83, 45, 52), Color.WHITE) {
+            stopService(Intent(this, JarvisFloatingOrbService::class.java))
+            status.text = "Floating Orb বন্ধ করা হয়েছে।"
+        }
+        stopOrb.layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) }
+        orbCard.addView(stopOrb)
+        root.addView(orbCard)
+        root.addView(space(14))
+
         val memoryCard = card()
         memoryCard.addView(label("স্থানীয় মেমোরি", 17f, Color.WHITE, true))
         val savedNotes = JarvisLocalStore.listNotes(this)
@@ -269,7 +302,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.9.9", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 1.0.0", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
