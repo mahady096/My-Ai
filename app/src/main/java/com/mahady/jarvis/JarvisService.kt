@@ -416,6 +416,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
         // Combined WhatsApp request: "WhatsApp খুলে Happy-কে SMS কর তুমি কেমন আছো"
         if (handleCombinedWhatsAppRequest(command)) return
+        if (handleCombinedSmsRequest(command)) return
 
         val directMessageRequest = extractMessageToSend(command)
         if (directMessageRequest.isNotBlank() && pendingWhatsAppContact.isNotBlank()) {
@@ -1065,6 +1066,58 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             normalized.contains("হোয়াটসঅ্যাপ") || normalized.contains("হোয়াটসঅ্যাপ") ||
             normalized.contains("হোয়াটসএপ") || normalized.contains("হোয়াটসএপ") ||
             normalized.contains("হোয়াটসঅ্যাপ") || normalized.contains("হোয়াটসঅ্যাপ")
+    }
+
+    private fun handleCombinedSmsRequest(command: String): Boolean {
+        val pattern = Regex(
+            "(?i)(?:sms|এস\\s*এম\\s*এস|মেসেজ).*?(?:খুলে|খুল|করো?|পাঠাও|send)?\\s*([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)?\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"
+        )
+        val match = pattern.find(command.trim()) ?: return false
+        val contact = match.groupValues[1].trim().trim(' ', ',', '।')
+        val message = match.groupValues[2].trim().trim(' ', ',', '।')
+        if (contact.isBlank() || message.isBlank()) return false
+        openSmsDraftForContact(contact, message)
+        return true
+    }
+
+    private fun openSmsDraftForContact(requested: String, message: String) {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            speak("SMS-এর প্রাপক খুঁজতে কন্টাক্ট অনুমতি প্রয়োজন।")
+            return
+        }
+        try {
+            val query = requested.lowercase(Locale.ROOT)
+                .replace("হ্যাপি", "happy").replace("হ্যাপী", "happy")
+                .replace(Regex("[\\s\\u200B]+"), "")
+            val matches = mutableListOf<Pair<String, String>>()
+            val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
+                val ni = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val pi = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(ni) ?: continue
+                    val number = cursor.getString(pi) ?: continue
+                    val normalized = name.lowercase(Locale.ROOT).replace(Regex("[\\s\\u200B]+"), "")
+                    if ((normalized == query || normalized.contains(query) || query.contains(normalized)) &&
+                        matches.none { it.second == number }) matches.add(name to number)
+                }
+            }
+            when (matches.size) {
+                0 -> speak("$requested নামে কোনো কন্টাক্ট খুঁজে পাইনি।")
+                1 -> {
+                    val (name, number) = matches.first()
+                    speak("$name-এর SMS খসড়া খুলছি। মেসেজ দেখে Send চাপুন।")
+                    handler.postDelayed({
+                        try {
+                            startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+                                .putExtra("sms_body", message)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) { speak("SMS অ্যাপ খোলা যায়নি।") }
+                    }, 500)
+                }
+                else -> speak("$requested নামে একাধিক কন্টাক্ট পেয়েছি। পুরো নামটি বলুন।")
+            }
+        } catch (_: Exception) { speak("কন্টাক্ট তালিকা পড়তে সমস্যা হয়েছে।") }
     }
 
     private fun extractWhatsAppContact(command: String): String {
