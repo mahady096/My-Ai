@@ -309,7 +309,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "স্ক্রল", "scroll",
             "খোলো", "খুলো", "open",
             "ওয়াইফাই", "wifi", "ব্লুটুথ", "bluetooth",
-            "কল কর", "ডায়াল", "call",
+            "কল কর", "ডায়াল", "call", "এসএমএস", "এস এম এস", "sms",
             "হোয়াটসঅ্যাপ", "whatsapp", "ইউটিউব", "youtube",
             "ফেসবুক", "facebook", "ক্রোম", "chrome",
             "ক্যামেরা", "camera", "গ্যালারি", "gallery",
@@ -1069,10 +1069,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleCombinedSmsRequest(command: String): Boolean {
-        val pattern = Regex(
-            "(?i)(?:sms|এস\\s*এম\\s*এস|মেসেজ).*?(?:খুলে|খুল|করো?|পাঠাও|send)?\\s*([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)?\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"
+        val patterns = listOf(
+            Regex("(?i)^([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"),
+            Regex("(?i)(?:sms|এস\\s*এম\\s*এস|মেসেজ).*?(?:খুলে|খুল|করো?|পাঠাও|send)\\s+([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)?\\s*(?:করো?|পাঠাও|send)\\s+(.+)$")
         )
-        val match = pattern.find(command.trim()) ?: return false
+        val match = patterns.firstNotNullOfOrNull { it.find(command.trim()) } ?: return false
         val contact = match.groupValues[1].trim().trim(' ', ',', '।')
         val message = match.groupValues[2].trim().trim(' ', ',', '।')
         if (contact.isBlank() || message.isBlank()) return false
