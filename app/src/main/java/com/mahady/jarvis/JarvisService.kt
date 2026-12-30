@@ -610,7 +610,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     speak("স্ক্রিন বুঝতে Accessibility চালু করুন।")
                 } else {
                     val map = accessibility.describeVisibleElements(35)
-                    speak("স্ক্রিনের উপাদানগুলো নম্বরসহ দিচ্ছি। " + map.replace("\\n", "। ").take(650))
+                    speak("স্ক্রিনের উপাদানগুলো নম্বরসহ দিচ্ছি। " + map.replace("\n", "। ").take(650))
                 }
             }
             hasAny(c, "নম্বরের বাটন", "নম্বর বাটনে", "নম্বর বাটন", "number button") -> {
