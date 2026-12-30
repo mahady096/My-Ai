@@ -49,3 +49,11 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - With Android Accessibility enabled, voice commands can read visible screen text, tap a visible label, type into the currently focused/editable field, scroll, go Back, and go Home.
 - Accessibility actions depend on the app exposing accessible labels and controls. Some protected or custom-drawn screens may not be readable or tappable.
 - Do not use voice tapping for banking, payment, passwords, OTPs, or other sensitive actions. Review the screen before confirming or sending anything.
+
+
+## Additional offline utilities (v1.0.1)
+
+- Age from a birth date: `বয়স ১৭-০৯-২০২৪`
+- Difference between two dates: `দিনের পার্থক্য ০১-০১-২০২৬ ৩১-১২-২০২৬`
+- Count words and non-whitespace characters: `শব্দ গণনা কর এখানে আপনার লেখা`
+- These calculations run locally on the device and do not require internet.
