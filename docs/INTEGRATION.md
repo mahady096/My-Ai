@@ -40,7 +40,7 @@ License: GPL-3.0-only. See the repository NOTICE for attribution.
    - Add web search and multi-step app workflows through explicit tools.
    - Clearly report when Android permissions or app restrictions prevent an action.
 
-## Build and verification
+## Notification assistant (v0.9.7)\n\n- Optional Android Notification Listener permission; user enables it manually.\n- Recent notification summaries stay in memory on-device and are not sent to the cloud.\n- Sensitive-looking notification content is hidden; while the phone is locked, only app names are announced.\n- WhatsApp message text is opened as a draft; Jarvis does not press Send automatically.\n\n## Build and verification
 
 Every integration step must build in GitHub Actions before an APK is offered.
 A successful build is not proof that phone-control permissions or real-device
