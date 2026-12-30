@@ -57,3 +57,12 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - Difference between two dates: `দিনের পার্থক্য ০১-০১-২০২৬ ৩১-১২-২০২৬`
 - Count words and non-whitespace characters: `শব্দ গণনা কর এখানে আপনার লেখা`
 - These calculations run locally on the device and do not require internet.
+
+
+## Numbered screen understanding (v1.1.0)
+
+- Say “স্ক্রিনের বাটন দেখাও” or “স্ক্রিনের অপশন দেখাও” to hear a short numbered map of visible text and controls.
+- Then say “২ নম্বর বাটনে চাপ দাও” to select a visible item by its number.
+- Password-field contents are excluded from screen summaries.
+- Numbered taps and text-based taps block obvious Send, Delete, Payment, Purchase, OTP, PIN and Password labels. Review sensitive actions yourself on screen.
+- This is the first local screen-agent foundation; full AI planning and screenshot-based vision are separate future stages.
