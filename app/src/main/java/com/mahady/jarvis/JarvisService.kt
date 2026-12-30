@@ -1070,7 +1070,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun handleCombinedSmsRequest(command: String): Boolean {
         val patterns = listOf(
-            Regex("(?i)^([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"),
+            Regex("(?i)^([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)\\s*(?:করো?|করবে|পাঠাও|পাঠাবে|পাঠাব|পাঠিয়ে দাও|পাঠিয়ে দাও|send)\\s+(.+)$"),
             Regex("(?i)(?:sms|এস\\s*এম\\s*এস|মেসেজ).*?(?:খুলে|খুল|করো?|পাঠাও|send)\\s+([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:sms|এস\\s*এম\\s*এস|মেসেজ)?\\s*(?:করো?|পাঠাও|send)\\s+(.+)$")
         )
         val match = patterns.firstNotNullOfOrNull { it.find(command.trim()) } ?: return false
