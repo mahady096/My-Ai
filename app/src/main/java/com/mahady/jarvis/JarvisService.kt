@@ -1006,7 +1006,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun handleCombinedWhatsAppRequest(command: String): Boolean {
         val pattern = Regex(
-            "(?i)(?:whatsapp|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ).*?(?:খুলে|খোলো|open).*?([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:এস\\s*এম\\s*এস|sms|মেসেজ|message)\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"
+            "(?i)(?:whatsapp|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ).*?(?:খুলে|খুল|খোলো|open).*?([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:এস\\s*এম\\s*এস|sms|মেসেজ|message)\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"
         )
         val match = pattern.find(command.trim()) ?: return false
         val contact = match.groupValues[1].trim().trim(' ', ',', '।')
