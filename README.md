@@ -39,3 +39,13 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - Say “কাজ শেষ” to mark the oldest pending task complete.
 - Say “সম্পন্ন কাজ মুছে দাও” to remove completed task records.
 - Tasks are stored in app-private storage and work without network access.
+
+
+## Floating Orb and accessibility controls (v1.0.0)
+
+- Enable the optional **Display over other apps** permission from Jarvis settings to show the draggable floating shortcut.
+- Tap the orb to open Jarvis; drag it to move; hold it briefly to hide it.
+- The orb does not start microphone listening or capture the screen by itself.
+- With Android Accessibility enabled, voice commands can read visible screen text, tap a visible label, type into the currently focused/editable field, scroll, go Back, and go Home.
+- Accessibility actions depend on the app exposing accessible labels and controls. Some protected or custom-drawn screens may not be readable or tappable.
+- Do not use voice tapping for banking, payment, passwords, OTPs, or other sensitive actions. Review the screen before confirming or sending anything.
