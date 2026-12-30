@@ -189,6 +189,19 @@ class MainActivity : Activity() {
         val accessParams = LinearLayout.LayoutParams(-1, dp(48))
         accessParams.topMargin = dp(12)
         permissions.addView(access, accessParams)
+        val notificationAccess = actionButton("🔔  নোটিফিকেশন পড়ার অনুমতি", Color.rgb(31, 48, 72), Color.WHITE) {
+            try {
+                startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+            } catch (_: Exception) {
+                status.text = "নোটিফিকেশন অ্যাক্সেস সেটিংস খোলা যায়নি।"
+            }
+        }
+        val notificationParams = LinearLayout.LayoutParams(-1, dp(48))
+        notificationParams.topMargin = dp(9)
+        permissions.addView(notificationAccess, notificationParams)
+        permissions.addView(label("অনুমতি দিলে Jarvis সাম্প্রতিক নোটিফিকেশন ফোনেই রাখবে; ক্লাউডে পাঠাবে না। লক স্ক্রিনে শুধু অ্যাপের নাম বলবে।", 11f, muted, false).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
         root.addView(permissions)
         root.addView(space(14))
 
