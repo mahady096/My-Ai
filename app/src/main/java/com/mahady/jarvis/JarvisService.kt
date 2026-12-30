@@ -340,7 +340,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "নেভিগেট", "ম্যাপে", "maps", "navigate", "দিকনির্দেশ",
             "গান চালাও", "play song", "play music",
             "নোটিফিকেশন", "notification", "মনে রাখো", "মনে রেখো", "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "remember",
-            "কাজ যোগ", "কাজের তালিকা", "আমার কাজ", "কাজ শেষ", "to do", "todo", "add task", "list tasks"
+            "কাজ যোগ", "কাজের তালিকা", "আমার কাজ", "কাজ শেষ", "to do", "todo", "add task", "list tasks",
+            "ক্যালকুলেট", "হিসাব কর", "হিসাব করে", "শতাংশ", "পারসেন্ট", "গুণ", "ভাগ", "সরল সুদ", "simple interest", "ইএমআই", "emi", "পাওয়ার", "powers"
         )
         return keys.any { c.contains(it) }
     }
@@ -456,6 +457,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             pendingWhatsAppMessage = directMessageRequest
             awaitingWhatsAppSendConfirmation = true
             speak("আপনি ${pendingWhatsAppContact}-কে পাঠাতে চাচ্ছেন: $directMessageRequest । পাঠাবো?")
+            return
+        }
+
+        // Offline calculations are handled locally before cloud AI.
+        JarvisOfflinePowers.answer(command)?.let {
+            speak(it)
             return
         }
 
