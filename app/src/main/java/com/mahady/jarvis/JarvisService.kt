@@ -58,6 +58,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var pendingWhatsAppContact = ""
     private var pendingWhatsAppMessage = ""
     private var awaitingAlarmTime = false
+    private var awaitingClearNotesConfirmation = false
     private var awaitingCallConfirmation = false
     private var pendingCallNumber = ""
     private var pendingCallName = ""
@@ -347,6 +348,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val command = raw.trim()
         val c = command.lowercase(Locale.ROOT)
         val compact = c.replace(Regex("[\\s\\u200B]+"), "")
+
+        if (awaitingClearNotesConfirmation) {
+            if (hasAny(c, "হ্যাঁ", "হ্যা", "yes", "মুছে ফেল", "ঠিক আছে")) {
+                awaitingClearNotesConfirmation = false
+                speak(if (JarvisLocalStore.clearNotes(this)) "সব সংরক্ষিত নোট মুছে দিয়েছি।" else "নোট মুছতে সমস্যা হয়েছে।")
+            } else if (hasAny(c, "না", "বাতিল", "cancel", "থামো")) {
+                awaitingClearNotesConfirmation = false
+                speak("নোট মুছিনি।")
+            } else {
+                speak("সব নোট মুছতে হ্যাঁ বলুন, রাখতে চাইলে না বলুন।")
+            }
+            return
+        }
 
         if (awaitingCallConfirmation) {
             if (hasAny(c, "হ্যাঁ", "হ্যা", "yes", "ঠিক আছে", "ডায়াল কর", "খোলো")) {
@@ -694,7 +708,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     "তোমার সংরক্ষিত নোট: " + notes.takeLast(8).joinToString("। "))
             }
             hasAny(c, "সব নোট মুছে", "সব মনে রাখা মুছে", "সব ভুলে যাও", "clear all notes", "forget all notes") -> {
-                speak(if (JarvisLocalStore.clearNotes(this)) "সংরক্ষিত নোটগুলো মুছে দিয়েছি।" else "নোট মুছতে সমস্যা হয়েছে।")
+                awaitingClearNotesConfirmation = true
+                speak("সব সংরক্ষিত নোট মুছে ফেলব? নিশ্চিত হলে হ্যাঁ বলুন, বাতিল করতে না বলুন।")
             }
             hasAny(c, "মনে রাখো", "মনে রেখো", "এটা মনে রাখ", "remember that", "remember this") -> {
                 val note = command.replace(Regex("(?i)মনে রাখো|মনে রেখো|এটা মনে রাখ|remember that|remember this"), "")
