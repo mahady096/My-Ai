@@ -2,6 +2,11 @@ package com.mahady.jarvis
 
 import java.text.DecimalFormat
 import java.util.Locale
+import java.time.LocalDate
+import java.time.Period
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 import kotlin.math.pow
 
 /** Deterministic offline calculations. No network or personal-data access. */
@@ -20,6 +25,32 @@ object JarvisOfflinePowers {
         if (text in listOf("পাওয়ার", "powers", "অফলাইন পাওয়ার", "কি কি হিসাব করতে পারো")) {
             return "অফলাইনে যোগ, বিয়োগ, গুণ, ভাগ, শতাংশ, ছাড়, সরল সুদ ও EMI হিসাব করতে পারি। যেমন বলুন: ২৫ গুণ ৪ কত, ৫০০ এর ১০ শতাংশ কত, অথবা EMI ১০০০০০ ১২ ২৪।"
         }
+
+        if (text.startsWith("শব্দ গণনা কর ") || text.startsWith("word count ")) {
+            val body = text.substringAfter(if (text.startsWith("word count ")) "word count " else "শব্দ গণনা কর ").trim()
+            if (body.isBlank()) return "যে লেখার শব্দ গুনতে চান, সেটি বলুন।"
+            val words = body.split(Regex("\\s+")).count { it.isNotBlank() }
+            val chars = body.count { !it.isWhitespace() }
+            return "লেখাটিতে $words টি শব্দ এবং $chars টি অক্ষর আছে।"
+        }
+        if (text.startsWith("বয়স ") || text.startsWith("বয়স ") || text.startsWith("age ")) {
+            val rawDate = text.substringAfter(' ').trim()
+            val birth = parseDate(rawDate) ?: return "জন্মতারিখ দিন-মাস-বছর ফরম্যাটে বলুন। যেমন: বয়স ১৭-০৯-২০২৪।"
+            val today = LocalDate.now()
+            if (birth.isAfter(today)) return "জন্মতারিখ ভবিষ্যতের হতে পারে না।"
+            val age = Period.between(birth, today)
+            return "বয়স \${age.years} বছর, \${age.months} মাস এবং \${age.days} দিন।"
+        }
+        if (text.startsWith("দিনের পার্থক্য ") || text.startsWith("date difference ")) {
+            val prefix = if (text.startsWith("date difference ")) "date difference " else "দিনের পার্থক্য "
+            val dates = text.removePrefix(prefix).split(Regex("\\s+"))
+            if (dates.size != 2) return "দুটি তারিখ দিন। যেমন: দিনের পার্থক্য ০১-০১-২০২৬ ৩১-১২-২০২৬।"
+            val first = parseDate(dates[0])
+            val second = parseDate(dates[1])
+            if (first == null || second == null) return "তারিখ বুঝতে পারিনি। দিন-মাস-বছর ফরম্যাট ব্যবহার করুন।"
+            return "দুই তারিখের ব্যবধান \${kotlin.math.abs(ChronoUnit.DAYS.between(first, second))} দিন।"
+        }
+
         fun match(pattern: String) = Regex(pattern).find(text)
         match("(-?\\d+(?:\\.\\d+)?)\\s*(যোগ|প্লাস|plus|\\+)\\s*(-?\\d+(?:\\.\\d+)?)")?.let {
             return result("যোগফল", it.groupValues[1].toDouble() + it.groupValues[3].toDouble())
@@ -65,6 +96,19 @@ object JarvisOfflinePowers {
                 }
                 return "আনুমানিক মাসিক EMI " + fmt(payment) + " টাকা। মোট পরিশোধ " + fmt(payment * months) + " টাকা।"
             }
+        }
+        return null
+    }
+
+
+    private fun parseDate(value: String): LocalDate? {
+        val normalized = value.replace('/', '-')
+        val formats = listOf(
+            DateTimeFormatter.ofPattern("d-M-yyyy"),
+            DateTimeFormatter.ofPattern("yyyy-M-d")
+        )
+        for (format in formats) {
+            try { return LocalDate.parse(normalized, format) } catch (_: DateTimeParseException) {}
         }
         return null
     }
