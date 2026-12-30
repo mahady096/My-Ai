@@ -35,14 +35,14 @@ object JarvisOfflinePowers {
             return if (divisor == 0.0) "শূন্য দিয়ে ভাগ করা যায় না।"
             else result("ভাগফল", it.groupValues[1].toDouble() / divisor)
         }
-        match("(-?\\d+(?:\\.\\d+)?)\\s*(?:এর|টাকার|মধ্যে)?\\s*(-?\\d+(?:\\.\\d+)?)\\s*(?:শতাংশ|পারসেন্ট|percent)")?.let {
-            return result("শতাংশের হিসাব", it.groupValues[1].toDouble() * it.groupValues[2].toDouble() / 100.0)
-        }
         match("(-?\\d+(?:\\.\\d+)?)\\s*(?:টাকার)?\\s*(-?\\d+(?:\\.\\d+)?)\\s*(?:শতাংশ|পারসেন্ট|percent)\\s*(?:ছাড়|ডিসকাউন্ট|discount)")?.let {
             val price = it.groupValues[1].toDouble()
             val rate = it.groupValues[2].toDouble()
             val saved = price * rate / 100.0
             return "ছাড় " + fmt(saved) + " টাকা। ছাড়ের পর দাম " + fmt(price - saved) + " টাকা।"
+        }
+        match("(-?\\d+(?:\\.\\d+)?)\\s*(?:এর|টাকার|মধ্যে)?\\s*(-?\\d+(?:\\.\\d+)?)\\s*(?:শতাংশ|পারসেন্ট|percent)")?.let {
+            return result("শতাংশের হিসাব", it.groupValues[1].toDouble() * it.groupValues[2].toDouble() / 100.0)
         }
         match("(?:সরল সুদ|simple interest)\\s+(-?\\d+(?:\\.\\d+)?)\\s+(-?\\d+(?:\\.\\d+)?)\\s+(-?\\d+(?:\\.\\d+)?)")?.let {
             val p = it.groupValues[1].toDouble()
