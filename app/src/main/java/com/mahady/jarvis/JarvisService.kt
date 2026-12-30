@@ -319,7 +319,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "টাইপ কর", "লিখে দাও", "type ",
             "সাইলেন্ট", "নিঃশব্দ", "silent", "ভাইব্রেট", "vibrate", "রিংগার", "ringer",
             "নেভিগেট", "ম্যাপে", "maps", "navigate", "দিকনির্দেশ",
-            "গান চালাও", "play song", "play music"
+            "গান চালাও", "play song", "play music",
+            "নোটিফিকেশন", "notification"
         )
         return keys.any { c.contains(it) }
     }
@@ -667,6 +668,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }, 700)
             }
 
+            // ---- Opt-in notification briefing (kept on-device) ----
+            hasAny(c, "নোটিফিকেশন পড়", "নোটিফিকেশন পড়", "নোটিফিকেশন দেখ", "কি নোটিফিকেশন", "কী নোটিফিকেশন", "read notifications", "read notification", "notification summary") -> {
+                readRecentNotifications()
+            }
+
             // ---- Timer / Alarm ----
             hasAny(c, "টাইমার", "timer") -> setTimerFromCommand(command)
             hasAny(c, "অ্যালার্ম", "এলার্ম", "এলার্াম", "অ্যালারাম", "alarm", "alaram") -> setAlarmFromCommand(command)
@@ -805,6 +811,27 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         openInstalledAppByName(label)
     }
 
+
+    private fun readRecentNotifications() {
+        if (!JarvisNotificationListenerService.connected) {
+            speak("নোটিফিকেশন পড়ার অনুমতি চালু নেই। সেটিংস খুলছি; Jarvis-কে Notification access অনুমতি দিন।")
+            handler.postDelayed({
+                try {
+                    startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                    speak("নোটিফিকেশন অ্যাক্সেস সেটিংস খোলা যায়নি।")
+                }
+            }, 700)
+            return
+        }
+        val locked = try {
+            (getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+        } catch (_: Exception) { true }
+        val summary = JarvisNotificationListenerService.latestForSpeech(locked)
+        speak(if (locked) "ফোন লক আছে, তাই শুধু কোন অ্যাপ থেকে নোটিফিকেশন এসেছে তা বলছি। ফোন আনলক করে বিস্তারিত শুনুন।"
+            else "সাম্প্রতিক নোটিফিকেশন: $summary")
+    }
 
     private fun setTimerFromCommand(command: String) {
         val normalized = command
@@ -1092,16 +1119,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             pendingWhatsAppMessage = ""
             awaitingWhatsAppSendConfirmation = false
             handler.postDelayed({
-                val accessibility = JarvisAccessibilityService.instance
-                val clicked = accessibility?.clickVisibleText("Send") == true ||
-                    accessibility?.clickVisibleText("পাঠান") == true ||
-                    accessibility?.clickVisibleText("সেন্ড") == true
-                if (clicked) {
-                    speak("$contact-এর WhatsApp-এ Send বোতামে চাপ দিয়েছি। পাঠানো হয়েছে কি না চ্যাটে নিশ্চিত করুন।")
-                } else {
-                    speak("$contact-এর চ্যাটে মেসেজটি লিখে খুলেছি। পাঠাতে Send বোতামে চাপ দিন।")
-                }
-            }, 1800)
+                speak("$contact-এর চ্যাটে মেসেজটি তৈরি করে খুলেছি। নিরাপত্তার জন্য আমি নিজে Send চাপছি না। নম্বর ও মেসেজ দেখে WhatsApp-এর Send বোতামে চাপ দিন।")
+            }, 1200)
         } catch (_: Exception) {
             speak("WhatsApp চ্যাট খোলা যায়নি। WhatsApp ইনস্টল আছে কি না দেখুন।")
         }
