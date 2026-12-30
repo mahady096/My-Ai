@@ -15,3 +15,10 @@ You can also open the project in Android Studio and run **Build → Build Bundle
 
 See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are separated from AI chat.
 \n\n## Notification assistant (v0.9.7)\n\nEnable **নোটিফিকেশন পড়ার অনুমতি** in Jarvis, then say **নোটিফিকেশন পড়ো**. Notification summaries are processed locally and are not sent to the AI backend.\n
+
+## Local notes and reminders (v0.9.8)
+
+- Say “মনে রাখো: ...” to store a private note on-device.
+- Say “আমার নোট কী কী?” to hear recent notes.
+- Say “সব নোট মুছে দাও” to clear saved notes.
+- Say “১০ মিনিট পর পানি খেতে মনে করিয়ে দাও” to schedule a local reminder notification. Reminders are scheduled locally and do not need AI or network access.
