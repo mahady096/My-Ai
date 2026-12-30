@@ -41,7 +41,7 @@ This roadmap grows Jarvis incrementally while preserving the currently working w
 
 ## Phase 4 — memory and personal secretary\n\nImplemented initial local notes and relative-time reminders in v0.9.8: notes use app-private storage; reminders use Android AlarmManager and local notifications. The next increment should add a notes management screen, edit/delete individual notes, calendar-time reminders, and boot rescheduling.
 
-- Added local user-approved notes, relative-time reminders, dashboard preview, and clear-all confirmation in v0.9.8.\n- Still planned: individual note edit/delete, calendar-time reminders, boot rescheduling, routine builder, and preferences UI.
+- Added local user-approved notes, relative-time reminders, dashboard preview, and clear-all confirmation in v0.9.8.\n- Still planned: individual note edit/delete, calendar-time reminders, reminder rescheduling after reboot, routine builder, floating assistant, and preferences UI.
 - Store local data on-device; provide view, edit, export, and delete controls.
 - Use Android AlarmManager/notifications for reminders; do not depend on AI or network for scheduled local reminders.
 - Ask before storing personal details or creating recurring actions.
@@ -74,3 +74,11 @@ This roadmap grows Jarvis incrementally while preserving the currently working w
 6. Offline actions work with mobile data and Wi-Fi disabled.
 7. Sensitive actions request confirmation.
 8. No secrets or private message content are committed to the repository.
+
+
+## Phase 4.5 — offline task manager (v0.9.9)
+
+- Added app-private to-do storage, bounded to 100 tasks.
+- Added Bengali/English voice commands to add, list, complete-next, and clear completed tasks.
+- Added pending task preview to the dashboard.
+- No cloud or plugin runtime is involved; commands stay local.
