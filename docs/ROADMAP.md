@@ -39,7 +39,7 @@ This roadmap grows Jarvis incrementally while preserving the currently working w
 - Provide private mode, sender-only announcements, and a spoken pause/stop command.
 - Never read sensitive notification content aloud by default while the phone is locked.
 
-## Phase 4 — memory and personal secretary
+## Phase 4 — memory and personal secretary\n\nImplemented initial local notes and relative-time reminders in v0.9.8: notes use app-private storage; reminders use Android AlarmManager and local notifications. The next increment should add a notes management screen, edit/delete individual notes, calendar-time reminders, and boot rescheduling.
 
 - Add local user-approved notes, reminders, routines, and preferences.
 - Store local data on-device; provide view, edit, export, and delete controls.
