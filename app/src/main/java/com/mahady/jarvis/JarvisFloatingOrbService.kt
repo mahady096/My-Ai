@@ -36,7 +36,7 @@ class JarvisFloatingOrbService : Service() {
                 setStroke(dp(2), 0xFFFFFFFF.toInt())
             }
             elevation = dp(8).toFloat()
-            contentDescription = "Jarvis floating shortcut. Tap to open Jarvis, long press to hide."
+            contentDescription = "Jarvis floating shortcut. Drag to move, tap to open Jarvis, hold to hide."
         }
         val layoutType = if (android.os.Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -55,11 +55,13 @@ class JarvisFloatingOrbService : Service() {
         var startX = 0
         var startY = 0
         var dragged = false
+        var downAt = 0L
         view.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX; downY = event.rawY
                     startX = lp.x; startY = lp.y
+                    downAt = android.os.SystemClock.elapsedRealtime()
                     dragged = false
                     true
                 }
@@ -74,9 +76,14 @@ class JarvisFloatingOrbService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!dragged) {
-                        val open = Intent(this, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        startActivity(open)
+                        val held = android.os.SystemClock.elapsedRealtime() - downAt
+                        if (held >= 650L) {
+                            stopSelf()
+                        } else {
+                            val open = Intent(this, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            startActivity(open)
+                        }
                     }
                     true
                 }
