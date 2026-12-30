@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -56,6 +57,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var pendingWhatsAppContact = ""
     private var pendingWhatsAppMessage = ""
     private var awaitingAlarmTime = false
+    private var awaitingCallConfirmation = false
+    private var pendingCallNumber = ""
+    private var pendingCallName = ""
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
     private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
 
@@ -318,6 +322,24 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val c = command.lowercase(Locale.ROOT)
         val compact = c.replace(Regex("[\\s\\u200B]+"), "")
 
+        if (awaitingCallConfirmation) {
+            if (hasAny(c, "হ্যাঁ", "হ্যা", "yes", "ঠিক আছে", "ডায়াল কর", "খোলো")) {
+                awaitingCallConfirmation = false
+                val number = pendingCallNumber
+                val name = pendingCallName
+                pendingCallNumber = ""; pendingCallName = ""
+                speak("$name-এর নম্বর ডায়ালারে খুলছি। কল করতে সবুজ বাটনে চাপ দিন।")
+                handler.postDelayed({
+                    try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    catch (_: Exception) { speak("ডায়ালার খোলা যায়নি।") }
+                }, 600)
+            } else if (hasAny(c, "না", "বাতিল", "বাদ", "cancel", "থামো")) {
+                awaitingCallConfirmation = false; pendingCallNumber = ""; pendingCallName = ""
+                speak("কল করা বাতিল করেছি।")
+            } else speak("ডায়ালার খুলতে হ্যাঁ বলুন, বাতিল করতে না বলুন।")
+            return
+        }
+
         if (awaitingAlarmTime) {
             if (hasAny(c, "না", "বাতিল", "বাদ", "cancel", "থামো")) {
                 awaitingAlarmTime = false
@@ -499,21 +521,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 openSystemPage(android.provider.Settings.ACTION_DISPLAY_SETTINGS, "ডিসপ্লে সেটিংস খুলছি।")
             }
 
-            // ---- Call / Dial ----
+            // ---- Smart Calling ----
             hasAny(c, "কল কর", "কল দাও", "ফোন কর", "ডায়াল", "dial", "call ") || c.startsWith("কল ") || c.startsWith("call ") -> {
-                val number = Regex("[+0-9০-৯]{3,}").find(bnDigitsToAscii(command))?.value
+                val number = Regex("[+0-9]{3,}").find(bnDigitsToAscii(command))?.value
                 if (number != null) {
-                    speak("ডায়ালার খুলছি। কল করতে সবুজ বাটনে চাপুন।")
-                    handler.postDelayed({
-                        try {
-                            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } catch (_: Exception) { speak("ডায়ালার খোলা যায়নি।") }
-                    }, 600)
+                    pendingCallNumber = number; pendingCallName = "এই নম্বর"
+                    awaitingCallConfirmation = true
+                    speak("$number নম্বরে ডায়ালার খুলব? হ্যাঁ বলুন।")
                 } else {
-                    speak("কাকে কল করব? নম্বর বা নাম বলুন।")
-                    try {
-                        startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) {}
+                    val name = command.lowercase(Locale.ROOT)
+                        .replace(Regex("কল কর|কল দাও|ফোন কর|ডায়াল কর|call|dial"), " ")
+                        .replace(Regex("\\s+"), " ").trim()
+                    if (name.isBlank()) speak("কাকে কল করব? নাম বলুন।") else findContactForCall(name)
                 }
             }
 
@@ -935,6 +954,38 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 speak("WhatsApp খুলতে সমস্যা হয়েছে।")
             }
         }, 500)
+    }
+
+    private fun findContactForCall(requested: String) {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            speak("কন্টাক্ট খুঁজতে অনুমতি প্রয়োজন। Jarvis অ্যাপ খুলে কন্টাক্ট অনুমতি দিন।")
+            handler.postDelayed({ try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }, 700)
+            return
+        }
+        try {
+            val matches = mutableListOf<Pair<String, String>>()
+            val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                val ni = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val pi = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val display = cursor.getString(ni) ?: continue
+                    val phone = cursor.getString(pi) ?: continue
+                    val d = display.lowercase(Locale.ROOT)
+                    if ((d.contains(requested) || requested.contains(d)) && matches.none { it.second == phone }) matches.add(display to phone)
+                }
+            }
+            when (matches.size) {
+                0 -> speak("$requested নামে কন্টাক্ট খুঁজে পাইনি।")
+                1 -> {
+                    pendingCallName = matches[0].first; pendingCallNumber = matches[0].second
+                    awaitingCallConfirmation = true
+                    speak(matches[0].first + "-কে কল করার ডায়ালার খুলব? হ্যাঁ বলুন, না বললে বাতিল হবে।")
+                }
+                else -> speak("এই নামে একাধিক কন্টাক্ট পেয়েছি। আরও নির্দিষ্ট করে পুরো নাম বলুন।")
+            }
+        } catch (_: Exception) { speak("কন্টাক্ট পড়া যায়নি। অনুমতি পরীক্ষা করুন।") }
     }
 
     private fun setFlashlight(enabled: Boolean) {
