@@ -38,6 +38,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private var usingOnDeviceRecognizer = false
     private lateinit var tts: TextToSpeech
     private var active = false
     private var waitingForWakeWord = true
@@ -141,7 +142,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         try {
             if (recognizer == null) {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+                val canUseOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+                usingOnDeviceRecognizer = canUseOnDevice
+                recognizer = if (canUseOnDevice) {
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                } else {
+                    SpeechRecognizer.createSpeechRecognizer(this)
+                }.also { sr ->
                     sr.setRecognitionListener(object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
                             listening = true
@@ -157,6 +165,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         }
                         override fun onError(error: Int) {
                             listening = false
+                            // Prefer on-device speech when the phone supports it; if the
+                            // installed offline recognizer cannot handle this locale, fall
+                            // back to Android's regular recognizer instead of getting stuck.
+                            if (usingOnDeviceRecognizer && error != SpeechRecognizer.ERROR_NO_MATCH) {
+                                usingOnDeviceRecognizer = false
+                                resetRecognizer()
+                                updateNotification("অফলাইন ভয়েস শনাক্তকরণ পাওয়া যায়নি — সাধারণ ভয়েস ইঞ্জিনে চেষ্টা করছি")
+                                if (active) handler.postDelayed({ startListening() }, 700)
+                                return
+                            }
                             if (conversationMode) {
                                 conversationMode = false
                                 waitingForWakeWord = true
