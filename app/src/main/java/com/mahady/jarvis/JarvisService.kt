@@ -727,7 +727,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             hasAny(c, "আমার কাজ কী", "আমার কাজ কি", "কাজের তালিকা", "কী কী কাজ আছে", "কি কি কাজ আছে", "to do list", "todo list", "list tasks", "show tasks") -> {
                 val tasks = JarvisTaskStore.list(this)
                 speak(if (tasks.isEmpty()) "এখন কোনো অসম্পন্ন কাজ নেই। নতুন কাজ যোগ করতে বলুন: কাজ যোগ করো ..." else
-                    "তোমার অসম্পন্ন কাজ: " + tasks.take(8).mapIndexed { i, task -> "\${i + 1}. \${task.title}" }.joinToString("। "))
+                    "তোমার অসম্পন্ন কাজ: " + tasks.take(8).mapIndexed { i, task -> "${i + 1}. ${task.title}" }.joinToString("। "))
             }
             hasAny(c, "কাজ শেষ", "একটা কাজ সম্পন্ন", "পরের কাজ সম্পন্ন", "complete next task", "finish a task") -> {
                 val done = JarvisTaskStore.completeNext(this)
