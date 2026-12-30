@@ -413,6 +413,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        // Combined WhatsApp request: "WhatsApp খুলে Happy-কে SMS কর তুমি কেমন আছো"
+        if (handleCombinedWhatsAppRequest(command)) return
+
         val directMessageRequest = extractMessageToSend(command)
         if (directMessageRequest.isNotBlank() && pendingWhatsAppContact.isNotBlank()) {
             pendingWhatsAppMessage = directMessageRequest
@@ -982,18 +985,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun isWhatsAppCommand(compact: String): Boolean {
-        return compact.contains("whatsapp") ||
-            compact.contains("হোয়াটসঅ্যাপ") ||
-            compact.contains("হোয়াটসঅ্যাপ") ||
-            compact.contains("হোয়াটসঅ্যাপ") ||
-            compact.contains("হোয়াটসঅ্যাপ")
+        val normalized = compact.lowercase(Locale.ROOT)
+        return normalized.contains("whatsapp") ||
+            normalized.contains("হোয়াটসঅ্যাপ") || normalized.contains("হোয়াটসঅ্যাপ") ||
+            normalized.contains("হোয়াটসএপ") || normalized.contains("হোয়াটসএপ") ||
+            normalized.contains("হোয়াটসঅ্যাপ") || normalized.contains("হোয়াটসঅ্যাপ")
     }
 
     private fun extractWhatsAppContact(command: String): String {
         return command
-            .replace(Regex("(?i)whats?\\s*app|হোয়াটস\\s*অ্যাপ|হোয়াটস\\s*অ্যাপ|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ"), " ")
-            .replace(Regex("খোলো|খুলে দাও|ওপেন করো|open|open chat|চ্যাট করো|চ্যাট খোলো|নাম"), " ")
-            .replace(Regex("তাকে.*"), " ")
+            .replace(Regex("(?i)whats?\\s*app|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ"), " ")
+            .replace(Regex("খোলো|খুলো|খুলে দাও|খুলে|ওপেন করো|open|open chat|চ্যাট করো|চ্যাট খোলো|নাম"), " ")
             .replace(Regex("\\s+"), " ").trim(' ', ',', '।')
     }
 
@@ -1002,33 +1004,97 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return match?.groupValues?.getOrNull(1)?.trim()?.trim(' ', ',', '।').orEmpty()
     }
 
-    private fun sendWhatsAppMessage() {
-        val accessibility = JarvisAccessibilityService.instance
-        val message = pendingWhatsAppMessage
-        if (message.isBlank()) {
-            speak("মেসেজটি পাওয়া যায়নি। আবার বলুন।")
-            awaitingWhatsAppMessage = true
+    private fun handleCombinedWhatsAppRequest(command: String): Boolean {
+        val pattern = Regex(
+            "(?i)(?:whatsapp|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটস\\s*(?:অ্যাপ|এপ)|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ).*?(?:খুলে|খোলো|open).*?([\\p{L}0-9_ ]+?)\\s*কে\\s*(?:এস\\s*এম\\s*এস|sms|মেসেজ|message)\\s*(?:করো?|পাঠাও|send)\\s+(.+)$"
+        )
+        val match = pattern.find(command.trim()) ?: return false
+        val contact = match.groupValues[1].trim().trim(' ', ',', '।')
+        val message = match.groupValues[2].trim().trim(' ', ',', '।')
+        if (contact.isBlank() || message.isBlank()) return false
+        resolveWhatsAppContact(contact, message)
+        return true
+    }
+
+    private fun resolveWhatsAppContact(requested: String, message: String) {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            speak("হ্যাপির নম্বর খুঁজতে কন্টাক্ট অনুমতি প্রয়োজন। Jarvis অ্যাপের সেটিংস থেকে কন্টাক্ট অনুমতি দিন।")
+            handler.postDelayed({ try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }, 600)
             return
         }
-        val entered = accessibility?.enterTextInVisibleField("message", message) == true ||
-            accessibility?.enterTextInVisibleField("type a message", message) == true ||
-            accessibility?.enterTextInVisibleField("মেসেজ", message) == true ||
-            accessibility?.enterTextInVisibleField("", message) == true
-        if (!entered) {
-            speak("মেসেজ লেখার ঘর খুঁজে পাইনি। WhatsApp চ্যাটে গিয়ে আবার চেষ্টা করুন।")
-            return
-        }
-        handler.postDelayed({
-            val sent = accessibility?.clickVisibleText("Send") == true ||
-                accessibility?.clickVisibleText("পাঠান") == true ||
-                accessibility?.clickVisibleText("সেন্ড") == true
-            if (sent) {
-                speak("${pendingWhatsAppContact}-কে মেসেজ পাঠানো হয়েছে।")
-                pendingWhatsAppMessage = ""
-            } else {
-                speak("মেসেজ লেখা হয়েছে, কিন্তু পাঠানোর বোতাম খুঁজে পাইনি। WhatsApp-এ দেখে নিজে পাঠান।")
+        try {
+            val query = requested.lowercase(Locale.ROOT).replace(Regex("[\\s\\u200B]+"), "")
+            val matches = mutableListOf<Pair<String, String>>()
+            val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
+                val ni = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val pi = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val display = cursor.getString(ni) ?: continue
+                    val phone = cursor.getString(pi) ?: continue
+                    val normalizedName = display.lowercase(Locale.ROOT).replace(Regex("[\\s\\u200B]+"), "")
+                    if ((normalizedName == query || normalizedName.contains(query) || query.contains(normalizedName)) &&
+                        matches.none { it.second == phone }) matches.add(display to phone)
+                }
             }
-        }, 500)
+            when (matches.size) {
+                0 -> speak("$requested নামে কন্টাক্ট খুঁজে পাইনি। ফোনের Contacts-এ নাম ও নম্বর আছে কি না দেখুন।")
+                1 -> {
+                    pendingWhatsAppContact = matches[0].first
+                    pendingWhatsAppMessage = message
+                    awaitingWhatsAppSendConfirmation = true
+                    speak("${matches[0].first}-কে WhatsApp-এ এই মেসেজটি পাঠাব: $message । পাঠাতে হলে হ্যাঁ বলুন, বাতিল করতে না বলুন।")
+                }
+                else -> speak("$requested নামে একাধিক নম্বর পেয়েছি। কন্টাক্টের পুরো নাম বলুন।")
+            }
+        } catch (_: Exception) {
+            speak("কন্টাক্ট তালিকা পড়তে পারিনি। Jarvis-এর কন্টাক্ট অনুমতি পরীক্ষা করুন।")
+        }
+    }
+
+    private fun sendWhatsAppMessage() {
+        val message = pendingWhatsAppMessage.trim()
+        val contact = pendingWhatsAppContact
+        if (message.isBlank() || contact.isBlank()) {
+            speak("প্রাপক বা মেসেজ পাওয়া যায়নি। আবার বলুন।")
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            speak("কন্টাক্ট অনুমতি ছাড়া WhatsApp চ্যাট খোলা যাচ্ছে না।")
+            return
+        }
+        try {
+            val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+            var phone = ""
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
+                val ni = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val pi = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(ni) ?: continue
+                    if (name.equals(contact, ignoreCase = true)) { phone = cursor.getString(pi).orEmpty(); break }
+                }
+            }
+            if (phone.isBlank()) {
+                speak("$contact-এর নম্বর আর পাওয়া যাচ্ছে না।")
+                return
+            }
+            var digits = phone.replace(Regex("[^0-9]"), "")
+            if (digits.startsWith("0") && digits.length == 11) digits = "88" + digits
+            if (digits.length < 10) {
+                speak("$contact-এর নম্বরটি WhatsApp-এর জন্য সঠিক মনে হচ্ছে না।")
+                return
+            }
+            val launch = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")).apply {
+                setPackage("com.whatsapp")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(launch)
+            pendingWhatsAppMessage = ""
+            awaitingWhatsAppSendConfirmation = false
+            speak("$contact-এর WhatsApp চ্যাটে মেসেজটি লিখে খুলেছি। পাঠানোর আগে চ্যাট ও লেখা দেখে Send চাপুন।")
+        } catch (_: Exception) {
+            speak("WhatsApp চ্যাট খোলা যায়নি। WhatsApp ইনস্টল আছে কি না দেখুন।")
+        }
     }
 
     private fun openWhatsAppContact(contactName: String) {
