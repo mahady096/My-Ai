@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         val savedNotes = JarvisLocalStore.listNotes(this)
         memoryCard.addView(label(
             if (savedNotes.isEmpty()) "এখনো কোনো নোট নেই। ভয়েসে বলুন: মনে রাখো ..." 
-            else savedNotes.takeLast(5).joinToString("\\n") { "•  " + it },
+            else savedNotes.takeLast(5).joinToString("\n") { "•  " + it },
             13f, Color.rgb(218, 228, 241), false
         ).apply { setPadding(0, dp(9), 0, dp(4)) })
         val clearNotes = actionButton("সব নোট মুছে ফেলুন", Color.rgb(83, 45, 52), Color.WHITE) {
