@@ -1023,7 +1023,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         try {
-            val query = requested.lowercase(Locale.ROOT).replace(Regex("[\\s\\u200B]+"), "")
+            val query = requested.lowercase(Locale.ROOT).replace("হ্যাপি", "happy").replace("হ্যাপী", "happy").replace(Regex("[\\s\\u200B]+"), "")
             val matches = mutableListOf<Pair<String, String>>()
             val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
             contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
