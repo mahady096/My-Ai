@@ -30,26 +30,94 @@ class JarvisAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** Returns a compact, bounded text snapshot of the currently visible app. */
-    fun readVisibleScreen(maxItems: Int = 80): String {
-        val root = rootInActiveWindow ?: return "স্ক্রিনের তথ্য পাওয়া যায়নি।"
-        val output = StringBuilder()
+    private data class VisibleItem(
+        val nodeIndex: Int,
+        val label: String,
+        val clickable: Boolean,
+        val editable: Boolean,
+        val scrollable: Boolean
+    )
+
+    private fun visibleItems(maxItems: Int = 80): List<VisibleItem> {
+        val root = rootInActiveWindow ?: return emptyList()
+        val output = mutableListOf<VisibleItem>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
-        var count = 0
-        while (queue.isNotEmpty() && count < maxItems) {
+        var visited = 0
+        while (queue.isNotEmpty() && output.size < maxItems && visited++ < 500) {
             val node = queue.removeFirst()
-            val label = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+            // Never expose text entered into password fields to screen summaries or cloud prompts.
+            val label = if (node.isPassword) "" else
+                (node.text ?: node.contentDescription ?: node.hintText)?.toString()?.trim().orEmpty()
             if (label.isNotEmpty()) {
-                output.append(if (node.isClickable) "[বোতাম] " else "")
-                    .append(label.take(180)).append('\n')
-                count++
+                output.add(VisibleItem(output.size + 1, label.take(140), node.isClickable,
+                    node.isEditable, node.isScrollable))
             }
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let(queue::addLast)
-            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
-        return output.toString().trim().ifEmpty { "এই স্ক্রিনে পড়ার মতো লেখা পাওয়া যায়নি।" }
+        return output
+    }
+
+    /** Numbered, bounded screen map for voice-guided control. */
+    fun describeVisibleElements(maxItems: Int = 45): String {
+        val items = visibleItems(maxItems)
+        if (items.isEmpty()) return "স্ক্রিনের তথ্য পাওয়া যায়নি।"
+        return items.joinToString("\\n") { item ->
+            val type = when {
+                item.editable -> "লেখার ঘর"
+                item.clickable -> "চাপার উপাদান"
+                item.scrollable -> "স্ক্রল"
+                else -> "লেখা"
+            }
+            "${item.nodeIndex}. [$type] ${item.label}"
+        }
+    }
+
+    /** Returns a compact text snapshot; password values are deliberately omitted. */
+    fun readVisibleScreen(maxItems: Int = 80): String {
+        val items = visibleItems(maxItems)
+        return items.joinToString("\\n") { item ->
+            (if (item.clickable) "[বোতাম] " else "") + item.label
+        }.ifBlank { "এই স্ক্রিনে পড়ার মতো কিছু পাওয়া যায়নি।" }
+    }
+
+    private fun isSensitiveActionLabel(label: String): Boolean {
+        val value = label.lowercase(Locale.ROOT)
+        val blocked = listOf(
+            "send", "পাঠান", "পাঠাও", "delete", "মুছে ফেল", "remove",
+            "pay", "payment", "পেমেন্ট", "টাকা", "buy", "purchase", "কিনুন",
+            "confirm", "নিশ্চিত", "otp", "password", "পাসওয়ার্ড", "pin", "পিন"
+        )
+        return blocked.any { value.contains(it) }
+    }
+
+    /** Click a numbered visible item only when it is a normal, non-sensitive control. */
+    fun clickVisibleIndex(index: Int): Boolean {
+        if (index !in 1..80) return false
+        val root = rootInActiveWindow ?: return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        var current = 0
+        while (queue.isNotEmpty() && visited++ < 500) {
+            val node = queue.removeFirst()
+            val label = if (node.isPassword) "" else
+                (node.text ?: node.contentDescription ?: node.hintText)?.toString()?.trim().orEmpty()
+            if (label.isNotEmpty()) {
+                current++
+                if (current == index) {
+                    if (isSensitiveActionLabel(label)) return false
+                    var target: AccessibilityNodeInfo? = node
+                    while (target != null) {
+                        if (target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                        target = target.parent
+                    }
+                    return false
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return false
     }
 
     /** Clicks a visible element by its exact/containing text. No message is sent automatically. */
@@ -64,6 +132,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             val node = queue.removeFirst()
             val label = (node.text ?: node.contentDescription)?.toString()?.lowercase(Locale.ROOT).orEmpty()
             if (label == needle || label.contains(needle)) {
+                if (isSensitiveActionLabel(label)) return false
                 var target: AccessibilityNodeInfo? = node
                 while (target != null) {
                     if (target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
