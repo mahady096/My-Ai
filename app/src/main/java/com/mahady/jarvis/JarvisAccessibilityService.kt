@@ -62,7 +62,7 @@ class JarvisAccessibilityService : AccessibilityService() {
     fun describeVisibleElements(maxItems: Int = 45): String {
         val items = visibleItems(maxItems)
         if (items.isEmpty()) return "স্ক্রিনের তথ্য পাওয়া যায়নি।"
-        return items.joinToString("\\n") { item ->
+        return items.joinToString("\n") { item ->
             val type = when {
                 item.editable -> "লেখার ঘর"
                 item.clickable -> "চাপার উপাদান"
@@ -76,7 +76,7 @@ class JarvisAccessibilityService : AccessibilityService() {
     /** Returns a compact text snapshot; password values are deliberately omitted. */
     fun readVisibleScreen(maxItems: Int = 80): String {
         val items = visibleItems(maxItems)
-        return items.joinToString("\\n") { item ->
+        return items.joinToString("\n") { item ->
             (if (item.clickable) "[বোতাম] " else "") + item.label
         }.ifBlank { "এই স্ক্রিনে পড়ার মতো কিছু পাওয়া যায়নি।" }
     }
