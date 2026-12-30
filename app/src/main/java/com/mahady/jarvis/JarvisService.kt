@@ -320,7 +320,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "সাইলেন্ট", "নিঃশব্দ", "silent", "ভাইব্রেট", "vibrate", "রিংগার", "ringer",
             "নেভিগেট", "ম্যাপে", "maps", "navigate", "দিকনির্দেশ",
             "গান চালাও", "play song", "play music",
-            "নোটিফিকেশন", "notification"
+            "নোটিফিকেশন", "notification", "মনে রাখো", "মনে রেখো", "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "remember"
         )
         return keys.any { c.contains(it) }
     }
@@ -668,6 +668,26 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }, 700)
             }
 
+            // ---- Private notes and local reminders ----
+            hasAny(c, "কি মনে রেখেছ", "কী মনে রেখেছ", "মনে রাখা কথা", "আমার নোট", "show my notes", "list notes") -> {
+                val notes = JarvisLocalStore.listNotes(this)
+                speak(if (notes.isEmpty()) "এখনো কোনো নোট সংরক্ষণ করা হয়নি।" else
+                    "তোমার সংরক্ষিত নোট: " + notes.takeLast(8).joinToString("। "))
+            }
+            hasAny(c, "সব নোট মুছে", "সব মনে রাখা মুছে", "সব ভুলে যাও", "clear all notes", "forget all notes") -> {
+                speak(if (JarvisLocalStore.clearNotes(this)) "সংরক্ষিত নোটগুলো মুছে দিয়েছি।" else "নোট মুছতে সমস্যা হয়েছে।")
+            }
+            hasAny(c, "মনে রাখো", "মনে রেখো", "এটা মনে রাখ", "remember that", "remember this") -> {
+                val note = command.replace(Regex("(?i)মনে রাখো|মনে রেখো|এটা মনে রাখ|remember that|remember this"), "")
+                    .trim().trimStart(':', ',', ' ')
+                if (note.isBlank()) speak("কোন কথাটি মনে রাখব বলুন।")
+                else speak(if (JarvisLocalStore.addNote(this, note)) "ঠিক আছে, কথাটি ফোনে ব্যক্তিগত নোট হিসেবে রেখেছি।"
+                    else "নোট সংরক্ষণ করা যায়নি।")
+            }
+            hasAny(c, "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "reminder") -> {
+                createLocalReminder(command)
+            }
+
             // ---- Opt-in notification briefing (kept on-device) ----
             hasAny(c, "নোটিফিকেশন পড়", "নোটিফিকেশন পড়", "নোটিফিকেশন দেখ", "কি নোটিফিকেশন", "কী নোটিফিকেশন", "read notifications", "read notification", "notification summary") -> {
                 readRecentNotifications()
@@ -831,6 +851,34 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val summary = JarvisNotificationListenerService.latestForSpeech(locked)
         speak(if (locked) "ফোন লক আছে, তাই শুধু কোন অ্যাপ থেকে নোটিফিকেশন এসেছে তা বলছি। ফোন আনলক করে বিস্তারিত শুনুন।"
             else "সাম্প্রতিক নোটিফিকেশন: $summary")
+    }
+
+    private fun createLocalReminder(command: String) {
+        val normalized = bnDigitsToAscii(command).lowercase(Locale.ROOT)
+        val match = Regex("(\\d{1,4})\\s*(সেকেন্ড|সেকেন্ডের|মিনিট|মিনিটের|ঘণ্টা|ঘন্টা|ঘন্টার|hour|hours|min|minutes|sec|seconds)\\s*(পর|later)?")
+            .find(normalized)
+        if (match == null) {
+            speak("কতক্ষণ পর মনে করাব? যেমন ১০ মিনিট পর পানি খেতে মনে করিয়ে দাও।")
+            return
+        }
+        val amount = match.groupValues[1].toLongOrNull() ?: 0L
+        val unit = match.groupValues[2]
+        val multiplier = when {
+            unit.startsWith("ঘ") || unit.startsWith("hour") -> 3_600_000L
+            unit.startsWith("ম") || unit.startsWith("min") -> 60_000L
+            else -> 1_000L
+        }
+        val delay = amount * multiplier
+        val message = command.substring(match.range.last + 1)
+            .replace(Regex("(?i)মনে করিয়ে দাও|মনে করিয়ে দাও|আমাকে|remind me|reminder"), "")
+            .trim().trimStart(' ', 'যে', 'ঃ', ':', ',')
+            .ifBlank { "আপনার নির্ধারিত কাজটি মনে করার সময় হয়েছে।" }
+        if (delay < 1_000L || delay > 30L * 24 * 60 * 60 * 1000L) {
+            speak("রিমাইন্ডার ১ সেকেন্ড থেকে ৩০ দিনের মধ্যে দিতে পারবেন।")
+            return
+        }
+        val ok = JarvisLocalStore.scheduleReminder(this, delay, message)
+        speak(if (ok) "$amount $unit পর মনে করিয়ে দেব: $message" else "রিমাইন্ডার সেট করা যায়নি।")
     }
 
     private fun setTimerFromCommand(command: String) {
