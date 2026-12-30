@@ -301,6 +301,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "টর্চ", "ফ্ল্যাশ", "flashlight", "torch",
             "ব্যাটারি", "battery", "চার্জ",
             "ভলিউম", "volume", "শব্দ বাড়া", "শব্দ বাড়া", "শব্দ কমা",
+            "ব্রাইটনেস", "brightness", "উজ্জ্বলতা",
             "সময়", "সময়", "কয়টা", "কতটা বাজে", "time",
             "তারিখ", "আজ কত", "date",
             "টাইমার", "timer", "অ্যালার্ম", "এলার্ম", "এলার্াম", "alarm", "alaram",
@@ -312,7 +313,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "হোয়াটসঅ্যাপ", "whatsapp", "ইউটিউব", "youtube",
             "ফেসবুক", "facebook", "ক্রোম", "chrome",
             "ক্যামেরা", "camera", "গ্যালারি", "gallery",
-            "সেটিংস", "settings"
+            "সেটিংস", "settings",
+            "স্ক্রিনে", "স্ক্রিন পড়", "read screen", "what’s on screen", "whats on screen",
+            "চাপ দাও", "ক্লিক কর", "click", "tap",
+            "টাইপ কর", "লিখে দাও", "type ",
+            "সাইলেন্ট", "নিঃশব্দ", "silent", "ভাইব্রেট", "vibrate", "রিংগার", "ringer",
+            "নেভিগেট", "ম্যাপে", "maps", "navigate", "দিকনির্দেশ",
+            "গান চালাও", "play song", "play music"
         )
         return keys.any { c.contains(it) }
     }
@@ -549,6 +556,86 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             c == "হোমে যাও" || c == "home" || hasAny(c, "হোমে যাও", "হোম স্ক্রিন", "go home") -> {
                 speak(if (JarvisAccessibilityService.instance?.goHome() == true) "হোমে যাচ্ছি।" else "কাজটি করা যায়নি।")
+            }
+
+            // ---- Screen read / click / type (Accessibility) ----
+            hasAny(c, "স্ক্রিনে কী", "স্ক্রিনে কি", "স্ক্রিন পড়", "স্ক্রিন পড়", "পর্দায় কী", "read screen", "what is on screen", "whats on the screen", "what's on the screen") -> {
+                val accessibility = JarvisAccessibilityService.instance
+                if (accessibility == null) {
+                    speak("স্ক্রিন পড়তে Accessibility চালু করুন।")
+                } else {
+                    val snapshot = accessibility.readVisibleScreen()
+                    val short = snapshot.lines().take(12).joinToString("। ").take(400)
+                    speak(if (short.isBlank()) "স্ক্রিনে পড়ার মতো কিছু পাইনি।" else "স্ক্রিনে আছে: $short")
+                }
+            }
+            hasAny(c, "চাপ দাও", "ক্লিক কর", "ক্লিক করো", "টাচ কর", "click ", "tap ") -> {
+                val target = command
+                    .replace(Regex("(?i)চাপ দাও|ক্লিক করো|ক্লিক কর|টাচ কর|click|tap"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (target.isBlank()) {
+                    speak("কোন বাটনে চাপ দেব? নাম বলুন।")
+                } else {
+                    val ok = JarvisAccessibilityService.instance?.clickVisibleText(target) == true
+                    speak(if (ok) "“$target” এ চাপ দিয়েছি।" else "“$target” খুঁজে পাইনি। Accessibility চালু আছে কি না দেখুন।")
+                }
+            }
+            hasAny(c, "টাইপ কর", "লিখে দাও", "লিখে দে", "type ") -> {
+                val typed = command
+                    .replace(Regex("(?i)টাইপ করো|টাইপ কর|লিখে দাও|লিখে দে|type"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (typed.isBlank()) {
+                    speak("কী লিখব?")
+                } else {
+                    val ok = JarvisAccessibilityService.instance?.enterTextInVisibleField("", typed) == true
+                    speak(if (ok) "লেখা হয়েছে।" else "লেখার ঘর পাইনি। ইনপুট বক্সে কার্সর রেখে আবার বলুন।")
+                }
+            }
+
+            // ---- Ringer / silent / vibrate ----
+            hasAny(c, "সাইলেন্ট মোড", "নিঃশব্দ মোড", "সাইলেন্ট কর", "নিঃশব্দ কর", "silent mode", "put on silent", "phone on silent") -> {
+                setRingerMode(android.media.AudioManager.RINGER_MODE_SILENT, "ফোন সাইলেন্ট করেছি।")
+            }
+            hasAny(c, "ভাইব্রেট মোড", "ভাইব্রেশন মোড", "ভাইব্রেট কর", "vibrate mode", "vibration mode") -> {
+                setRingerMode(android.media.AudioManager.RINGER_MODE_VIBRATE, "ভাইব্রেট মোডে রেখেছি।")
+            }
+            hasAny(c, "রিংগার মোড", "সাউন্ড মোড", "শব্দ মোড", "normal mode", "ringer on", "sound on") -> {
+                setRingerMode(android.media.AudioManager.RINGER_MODE_NORMAL, "রিংগার মোড চালু করেছি।")
+            }
+
+            // ---- Maps / navigation ----
+            hasAny(c, "নেভিগেট", "দিকনির্দেশ", "ম্যাপে দেখাও", "ম্যাপে নিয়ে যাও", "navigate to", "directions to", "take me to") -> {
+                val place = command
+                    .replace(Regex("(?i)নেভিগেট করো|নেভিগেট কর|নেভিগেট|দিকনির্দেশ দাও|দিকনির্দেশ|ম্যাপে দেখাও|ম্যাপে নিয়ে যাও|navigate to|directions to|take me to|maps?"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (place.isBlank()) {
+                    speak("কোথায় যাবেন? জায়গার নাম বলুন।")
+                } else {
+                    openMapsNavigation(place)
+                }
+            }
+
+            // ---- YouTube / music search ----
+            hasAny(c, "গান চালাও", "গান বাজাও", "play song", "play music", "ইউটিউবে চালাও", "youtube play") -> {
+                val q = command
+                    .replace(Regex("(?i)গান চালাও|গান বাজাও|প্লে করো|play song|play music|ইউটিউবে চালাও|youtube play|play"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (q.isBlank()) {
+                    openAppByCandidates(listOf("com.google.android.youtube"), "YouTube")
+                } else {
+                    speak("$q খুঁজে চালাচ্ছি।")
+                    handler.postDelayed({
+                        try {
+                            val yt = Intent(Intent.ACTION_SEARCH)
+                                .setPackage("com.google.android.youtube")
+                                .putExtra("query", q)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(yt)
+                        } catch (_: Exception) {
+                            openUrl("https://www.youtube.com/results?search_query=" + Uri.encode(q), "YouTube")
+                        }
+                    }, 600)
+                }
             }
 
             // ---- SMS ----
@@ -849,6 +936,38 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     } catch (_: Exception) {
                         speak("অ্যালার্ম অ্যাপ খোলা যায়নি। ফোনে Clock অ্যাপ ইনস্টল আছে কি না দেখুন।")
                     }
+                }
+            }
+        }, 700)
+    }
+
+    
+    private fun setRingerMode(mode: Int, successMessage: String) {
+        try {
+            val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            audio.ringerMode = mode
+            speak(successMessage)
+        } catch (_: Exception) {
+            speak("রিংগার মোড পরিবর্তন করা যায়নি। ডু নট ডিস্টার্ব চালু আছে কি না দেখুন।")
+        }
+    }
+
+    private fun openMapsNavigation(place: String) {
+        speak("$place এর দিকনির্দেশ খুলছি।")
+        handler.postDelayed({
+            try {
+                val gmm = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(place)))
+                    .setPackage("com.google.android.apps.maps")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(gmm)
+            } catch (_: Exception) {
+                try {
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                    speak("ম্যাপ অ্যাপ খোলা যায়নি।")
                 }
             }
         }, 700)
