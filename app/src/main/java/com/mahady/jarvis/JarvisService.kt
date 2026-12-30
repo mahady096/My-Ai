@@ -1091,7 +1091,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             startActivity(launch)
             pendingWhatsAppMessage = ""
             awaitingWhatsAppSendConfirmation = false
-            speak("$contact-এর WhatsApp চ্যাটে মেসেজটি লিখে খুলেছি। পাঠানোর আগে চ্যাট ও লেখা দেখে Send চাপুন।")
+            handler.postDelayed({
+                val accessibility = JarvisAccessibilityService.instance
+                val clicked = accessibility?.clickVisibleText("Send") == true ||
+                    accessibility?.clickVisibleText("পাঠান") == true ||
+                    accessibility?.clickVisibleText("সেন্ড") == true
+                if (clicked) {
+                    speak("$contact-এর WhatsApp-এ Send বোতামে চাপ দিয়েছি। পাঠানো হয়েছে কি না চ্যাটে নিশ্চিত করুন।")
+                } else {
+                    speak("$contact-এর চ্যাটে মেসেজটি লিখে খুলেছি। পাঠাতে Send বোতামে চাপ দিন।")
+                }
+            }, 1800)
         } catch (_: Exception) {
             speak("WhatsApp চ্যাট খোলা যায়নি। WhatsApp ইনস্টল আছে কি না দেখুন।")
         }
