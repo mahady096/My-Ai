@@ -52,3 +52,12 @@ Android Accessibility access is powerful and must be enabled by the user.
 Some operations require the phone to be unlocked, may be blocked by the target
 app, or require confirmation. The assistant must never claim an action succeeded
 unless Android or the target app confirms it.
+
+
+## v0.9.8 additions
+
+- Local notes: “মনে রাখো ...”, “আমার নোট কী কী?”, and “সব নোট মুছে দাও”. Notes use app-private SharedPreferences and are not uploaded.
+- Local relative reminders: “১০ মিনিট পর পানি খেতে মনে করিয়ে দাও”. Android AlarmManager schedules a local notification; it does not require cloud AI or network.
+- Dashboard includes a local-memory preview and a clear-all button with a confirmation dialog.
+- SMS contact resolution opens an SMS draft only. It never sends automatically.
+- Accessibility scrolling has a gesture fallback for apps without scrollable accessibility nodes.
