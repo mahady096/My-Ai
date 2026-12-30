@@ -205,6 +205,31 @@ class MainActivity : Activity() {
         root.addView(permissions)
         root.addView(space(14))
 
+        val memoryCard = card()
+        memoryCard.addView(label("স্থানীয় মেমোরি", 17f, Color.WHITE, true))
+        val savedNotes = JarvisLocalStore.listNotes(this)
+        memoryCard.addView(label(
+            if (savedNotes.isEmpty()) "এখনো কোনো নোট নেই। ভয়েসে বলুন: মনে রাখো ..." 
+            else savedNotes.takeLast(5).joinToString("\\n") { "•  " + it },
+            13f, Color.rgb(218, 228, 241), false
+        ).apply { setPadding(0, dp(9), 0, dp(4)) })
+        val clearNotes = actionButton("সব নোট মুছে ফেলুন", Color.rgb(83, 45, 52), Color.WHITE) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("সব নোট মুছবেন?")
+                .setMessage("Jarvis-এর ফোনে সংরক্ষিত সব ব্যক্তিগত নোট মুছে যাবে।")
+                .setNegativeButton("বাতিল", null)
+                .setPositiveButton("মুছে ফেলুন") { _, _ ->
+                    JarvisLocalStore.clearNotes(this)
+                    status.text = "স্থানীয় নোটগুলো মুছে ফেলা হয়েছে।"
+                    recreate()
+                }.show()
+        }
+        val clearParams = LinearLayout.LayoutParams(-1, dp(44))
+        clearParams.topMargin = dp(10)
+        memoryCard.addView(clearNotes, clearParams)
+        root.addView(memoryCard)
+        root.addView(space(14))
+
         val commands = card()
         commands.addView(label("যেভাবে নির্দেশ দেবেন", 17f, Color.WHITE, true))
         val examples = listOf(
@@ -215,6 +240,7 @@ class MainActivity : Activity() {
             "“মনে রাখো: ...” — ব্যক্তিগত নোট সংরক্ষণ করুন",
             "“১০ মিনিট পর পানি খেতে মনে করিয়ে দাও” — রিমাইন্ডার দিন",
             "“আমার নোট কী কী?” — সংরক্ষিত নোট শুনুন",
+            "“Happy-কে SMS কর ...” — SMS খসড়া খুলুন, Send আপনি চাপুন",
             "“ভলিউম ৫০” — শব্দের মাত্রা ঠিক করুন",
             "“ব্রাইটনেস ৫০” — স্ক্রিনের আলো ৫০% করুন",
             "“স্ক্রিনে কী লেখা আছে?” — দৃশ্যমান লেখা শুনুন",
