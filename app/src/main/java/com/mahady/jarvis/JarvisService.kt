@@ -333,8 +333,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "ফেসবুক", "facebook", "ক্রোম", "chrome",
             "ক্যামেরা", "camera", "গ্যালারি", "gallery",
             "সেটিংস", "settings",
-            "স্ক্রিনে", "স্ক্রিন পড়", "read screen", "what’s on screen", "whats on screen",
-            "চাপ দাও", "ক্লিক কর", "click", "tap",
+            "স্ক্রিনে", "স্ক্রিন পড়", "স্ক্রিনের বাটন", "স্ক্রিনের অপশন", "স্ক্রিনে কী কী", "read screen", "what’s on screen", "whats on screen",
+            "নম্বরের বাটন", "নম্বর বাটন", "number button", "চাপ দাও", "ক্লিক কর", "click", "tap",
             "টাইপ কর", "লিখে দাও", "type ",
             "সাইলেন্ট", "নিঃশব্দ", "silent", "ভাইব্রেট", "vibrate", "রিংগার", "ringer",
             "নেভিগেট", "ম্যাপে", "maps", "navigate", "দিকনির্দেশ",
@@ -601,6 +601,27 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             c == "হোমে যাও" || c == "home" || hasAny(c, "হোমে যাও", "হোম স্ক্রিন", "go home") -> {
                 speak(if (JarvisAccessibilityService.instance?.goHome() == true) "হোমে যাচ্ছি।" else "কাজটি করা যায়নি।")
+            }
+
+            // ---- Numbered screen map and guarded control ----
+            hasAny(c, "স্ক্রিনের বাটন", "স্ক্রিনের অপশন", "স্ক্রিনে কী কী", "show screen buttons", "list screen options") -> {
+                val accessibility = JarvisAccessibilityService.instance
+                if (accessibility == null) {
+                    speak("স্ক্রিন বুঝতে Accessibility চালু করুন।")
+                } else {
+                    val map = accessibility.describeVisibleElements(35)
+                    speak("স্ক্রিনের উপাদানগুলো নম্বরসহ দিচ্ছি। " + map.replace("\\n", "। ").take(650))
+                }
+            }
+            hasAny(c, "নম্বরের বাটন", "নম্বর বাটনে", "নম্বর বাটন", "number button") -> {
+                val index = Regex("[0-9]+").find(bnDigitsToAscii(c))?.value?.toIntOrNull()
+                if (index == null) {
+                    speak("কোন নম্বরের বাটনে চাপ দেবেন? আগে স্ক্রিনের বাটন দেখুন।")
+                } else {
+                    val ok = JarvisAccessibilityService.instance?.clickVisibleIndex(index) == true
+                    speak(if (ok) "$index নম্বরের উপাদানে চাপ দিয়েছি।" else
+                        "ওই উপাদানটি চাপা যায়নি। সংবেদনশীল Send, Delete, Payment, OTP বা Password কাজের জন্য নিজে স্ক্রিনে চাপ দিন।")
+                }
             }
 
             // ---- Screen read / click / type (Accessibility) ----
