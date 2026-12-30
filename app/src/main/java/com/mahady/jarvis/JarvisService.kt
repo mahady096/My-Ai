@@ -632,7 +632,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             startActivity(yt)
                         } catch (_: Exception) {
-                            openUrl("https://www.youtube.com/results?search_query=" + Uri.encode(q), "YouTube")
+                            openUrl("https://www.youtube.com/results?search_query=" + Uri.encode(q))
                         }
                     }, 600)
                 }
