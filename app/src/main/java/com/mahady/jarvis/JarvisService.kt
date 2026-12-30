@@ -339,7 +339,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "সাইলেন্ট", "নিঃশব্দ", "silent", "ভাইব্রেট", "vibrate", "রিংগার", "ringer",
             "নেভিগেট", "ম্যাপে", "maps", "navigate", "দিকনির্দেশ",
             "গান চালাও", "play song", "play music",
-            "নোটিফিকেশন", "notification", "মনে রাখো", "মনে রেখো", "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "remember"
+            "নোটিফিকেশন", "notification", "মনে রাখো", "মনে রেখো", "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "remember",
+            "কাজ যোগ", "কাজের তালিকা", "আমার কাজ", "কাজ শেষ", "to do", "todo", "add task", "list tasks"
         )
         return keys.any { c.contains(it) }
     }
@@ -720,6 +721,27 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             hasAny(c, "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "reminder") -> {
                 createLocalReminder(command)
+            }
+
+            // ---- Offline task manager (AntiGem-inspired, app-private) ----
+            hasAny(c, "আমার কাজ কী", "আমার কাজ কি", "কাজের তালিকা", "কী কী কাজ আছে", "কি কি কাজ আছে", "to do list", "todo list", "list tasks", "show tasks") -> {
+                val tasks = JarvisTaskStore.list(this)
+                speak(if (tasks.isEmpty()) "এখন কোনো অসম্পন্ন কাজ নেই। নতুন কাজ যোগ করতে বলুন: কাজ যোগ করো ..." else
+                    "তোমার অসম্পন্ন কাজ: " + tasks.take(8).mapIndexed { i, task -> "\${i + 1}. \${task.title}" }.joinToString("। "))
+            }
+            hasAny(c, "কাজ শেষ", "একটা কাজ সম্পন্ন", "পরের কাজ সম্পন্ন", "complete next task", "finish a task") -> {
+                val done = JarvisTaskStore.completeNext(this)
+                speak(if (done == null) "কোনো অসম্পন্ন কাজ নেই, অথবা কাজটি সংরক্ষণ করা যায়নি।" else "কাজটি সম্পন্ন হিসেবে চিহ্নিত করেছি: $done")
+            }
+            hasAny(c, "সম্পন্ন কাজ মুছে", "শেষ কাজগুলো মুছে", "clear completed tasks", "delete completed tasks") -> {
+                val removed = JarvisTaskStore.clearCompleted(this)
+                speak(if (removed == 0) "মুছে ফেলার মতো সম্পন্ন কাজ নেই।" else "$removedটি সম্পন্ন কাজের রেকর্ড মুছে দিয়েছি।")
+            }
+            hasAny(c, "কাজ যোগ", "নতুন কাজ", "add task", "create task", "remind task") -> {
+                val task = command.replace(Regex("(?i)কাজ যোগ করো?|নতুন কাজ যোগ করো?|নতুন কাজ|add task|create task|remind task"), "")
+                    .trim().trimStart(':', ',', ' ')
+                if (task.isBlank()) speak("কোন কাজটি তালিকায় রাখব?") else
+                    speak(if (JarvisTaskStore.add(this, task)) "কাজের তালিকায় যোগ করেছি: $task" else "কাজটি সংরক্ষণ করা যায়নি।")
             }
 
             // ---- Opt-in notification briefing (kept on-device) ----
