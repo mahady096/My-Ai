@@ -155,7 +155,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             val node = queue.removeFirst()
             val label = listOfNotNull(node.text, node.contentDescription, node.hintText)
                 .joinToString(" ").lowercase(Locale.ROOT)
-            if (node.isEditable && (needle.isEmpty() || label.contains(needle))) {
+            if (node.isEditable && !node.isPassword && (needle.isEmpty() || label.contains(needle))) {
                 val args = android.os.Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
                 }
