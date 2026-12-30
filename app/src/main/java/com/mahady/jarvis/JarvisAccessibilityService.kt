@@ -97,8 +97,29 @@ class JarvisAccessibilityService : AccessibilityService() {
         return false
     }
 
-    fun scrollForward(): Boolean = performScroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-    fun scrollBackward(): Boolean = performScroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+    fun scrollForward(): Boolean =
+        performScroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) || swipeVertically(up = true)
+
+    fun scrollBackward(): Boolean =
+        performScroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) || swipeVertically(up = false)
+
+    /** Fallback for apps whose scroll container does not expose ACTION_SCROLL. */
+    private fun swipeVertically(up: Boolean): Boolean {
+        val width = resources.displayMetrics.widthPixels.toFloat()
+        val height = resources.displayMetrics.heightPixels.toFloat()
+        if (width <= 0f || height <= 0f) return false
+        val path = android.graphics.Path().apply {
+            val x = width / 2f
+            val fromY = if (up) height * 0.78f else height * 0.28f
+            val toY = if (up) height * 0.28f else height * 0.78f
+            moveTo(x, fromY)
+            lineTo(x, toY)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 350))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
 
     private fun performScroll(action: Int): Boolean {
         val root = rootInActiveWindow ?: return false
