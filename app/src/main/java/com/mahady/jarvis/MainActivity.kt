@@ -212,6 +212,9 @@ class MainActivity : Activity() {
             "“ফেসবুক খোলো” — অ্যাপ চালু করুন",
             "“নিচে স্ক্রল কর” — স্ক্রিন স্ক্রল করুন",
             "“৫ মিনিট টাইমার” — টাইমার চালু করুন",
+            "“মনে রাখো: ...” — ব্যক্তিগত নোট সংরক্ষণ করুন",
+            "“১০ মিনিট পর পানি খেতে মনে করিয়ে দাও” — রিমাইন্ডার দিন",
+            "“আমার নোট কী কী?” — সংরক্ষিত নোট শুনুন",
             "“ভলিউম ৫০” — শব্দের মাত্রা ঠিক করুন",
             "“ব্রাইটনেস ৫০” — স্ক্রিনের আলো ৫০% করুন",
             "“স্ক্রিনে কী লেখা আছে?” — দৃশ্যমান লেখা শুনুন",
@@ -224,7 +227,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.9.6", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 0.9.8", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
