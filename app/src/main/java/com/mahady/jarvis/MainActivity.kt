@@ -230,6 +230,20 @@ class MainActivity : Activity() {
         root.addView(memoryCard)
         root.addView(space(14))
 
+        val taskCard = card()
+        taskCard.addView(label("কাজের তালিকা", 17f, Color.WHITE, true))
+        val pendingTasks = JarvisTaskStore.list(this)
+        taskCard.addView(label(
+            if (pendingTasks.isEmpty()) "এখনো কোনো অসম্পন্ন কাজ নেই। ভয়েসে বলুন: কাজ যোগ করো বাজার করা"
+            else pendingTasks.takeLast(8).mapIndexed { i, task -> "${i + 1}. ${task.title}" }.joinToString("\n"),
+            13f, Color.rgb(218, 228, 241), false
+        ).apply { setPadding(0, dp(9), 0, dp(4)) })
+        val taskHint = label("ভয়েস কমান্ড: “আমার কাজ কী?” · “কাজ শেষ” · “সম্পন্ন কাজ মুছে দাও”", 11f, muted, false)
+        taskHint.setPadding(0, dp(7), 0, 0)
+        taskCard.addView(taskHint)
+        root.addView(taskCard)
+        root.addView(space(14))
+
         val commands = card()
         commands.addView(label("যেভাবে নির্দেশ দেবেন", 17f, Color.WHITE, true))
         val examples = listOf(
@@ -240,6 +254,8 @@ class MainActivity : Activity() {
             "“মনে রাখো: ...” — ব্যক্তিগত নোট সংরক্ষণ করুন",
             "“১০ মিনিট পর পানি খেতে মনে করিয়ে দাও” — রিমাইন্ডার দিন",
             "“আমার নোট কী কী?” — সংরক্ষিত নোট শুনুন",
+            "“কাজ যোগ করো বাজার করা” — অফলাইন To-do তালিকায় যোগ করুন",
+            "“আমার কাজ কী?” / “কাজ শেষ” — কাজ দেখুন ও সম্পন্ন করুন",
             "“Happy-কে SMS কর ...” — SMS খসড়া খুলুন, Send আপনি চাপুন",
             "“ভলিউম ৫০” — শব্দের মাত্রা ঠিক করুন",
             "“ব্রাইটনেস ৫০” — স্ক্রিনের আলো ৫০% করুন",
@@ -253,7 +269,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 0.9.8", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 0.9.9", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
