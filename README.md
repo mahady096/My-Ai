@@ -30,3 +30,12 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - Bengali future-tense variants are accepted for combined WhatsApp requests. WhatsApp messages still require spoken confirmation and a manual Send tap inside WhatsApp.
 - Scrolling first uses Android accessibility scroll actions, then falls back to a visible swipe gesture when an app does not expose a scroll container.
 - Existing wake words, foreground microphone service, lock-screen behavior, Bangla voice, and offline device commands remain the foundation.
+
+
+## Offline to-do manager (v0.9.9)
+
+- Say “কাজ যোগ করো বাজার করা” to save a task on the phone.
+- Say “আমার কাজ কী?” to hear pending tasks.
+- Say “কাজ শেষ” to mark the oldest pending task complete.
+- Say “সম্পন্ন কাজ মুছে দাও” to remove completed task records.
+- Tasks are stored in app-private storage and work without network access.
