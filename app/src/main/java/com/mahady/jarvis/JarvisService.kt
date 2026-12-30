@@ -871,7 +871,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val delay = amount * multiplier
         val message = command.substring(match.range.last + 1)
             .replace(Regex("(?i)মনে করিয়ে দাও|মনে করিয়ে দাও|আমাকে|remind me|reminder"), "")
-            .trim().trimStart(' ', 'যে', 'ঃ', ':', ',')
+            .trim().trimStart(' ', 'ঃ', ':', ',')
             .ifBlank { "আপনার নির্ধারিত কাজটি মনে করার সময় হয়েছে।" }
         if (delay < 1_000L || delay > 30L * 24 * 60 * 60 * 1000L) {
             speak("রিমাইন্ডার ১ সেকেন্ড থেকে ৩০ দিনের মধ্যে দিতে পারবেন।")
