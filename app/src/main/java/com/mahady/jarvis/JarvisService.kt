@@ -735,7 +735,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             hasAny(c, "সম্পন্ন কাজ মুছে", "শেষ কাজগুলো মুছে", "clear completed tasks", "delete completed tasks") -> {
                 val removed = JarvisTaskStore.clearCompleted(this)
-                speak(if (removed == 0) "মুছে ফেলার মতো সম্পন্ন কাজ নেই।" else "$removedটি সম্পন্ন কাজের রেকর্ড মুছে দিয়েছি।")
+                speak(if (removed == 0) "মুছে ফেলার মতো সম্পন্ন কাজ নেই।" else "${removed}টি সম্পন্ন কাজের রেকর্ড মুছে দিয়েছি।")
             }
             hasAny(c, "কাজ যোগ", "নতুন কাজ", "add task", "create task", "remind task") -> {
                 val task = command.replace(Regex("(?i)কাজ যোগ করো?|নতুন কাজ যোগ করো?|নতুন কাজ|add task|create task|remind task"), "")
