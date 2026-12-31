@@ -48,6 +48,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var listening = false
     private var recognitionWatchdog: Runnable? = null
     private var processingCommand = false
+    private val agentSteps = java.util.ArrayDeque<String>()
     private var ttsReady = false
     private var selectedVoiceStatus = ""
     private var pendingSpeech: String? = null
@@ -72,11 +73,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                if (active && !processingCommand) handler.postDelayed({ startListening() }, 600)
+                if (!active) return
+                handler.post {
+                    if (agentSteps.isNotEmpty()) runNextAgentStep()
+                    else if (processingCommand) {
+                        processingCommand = false
+                        handler.postDelayed({ startListening() }, 600)
+                    } else handler.postDelayed({ startListening() }, 600)
+                }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                if (active && !processingCommand) handler.postDelayed({ startListening() }, 900)
+                if (!active) return
+                handler.post {
+                    if (agentSteps.isNotEmpty()) runNextAgentStep()
+                    else if (processingCommand) {
+                        processingCommand = false
+                        handler.postDelayed({ startListening() }, 900)
+                    } else handler.postDelayed({ startListening() }, 900)
+                }
             }
         })
     }
@@ -350,6 +365,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val command = raw.trim()
         val c = command.lowercase(Locale.ROOT)
         val compact = c.replace(Regex("[\\s\\u200B]+"), "")
+
+        if (!awaitingClearNotesConfirmation && !awaitingCallConfirmation && !awaitingAlarmTime &&
+            !awaitingWhatsAppContact && !awaitingWhatsAppMessage && !awaitingWhatsAppSendConfirmation) {
+            val plan = JarvisAgentPlanner.create(command)
+            if (plan != null) {
+                if (plan.steps.isEmpty()) speak(plan.explanation)
+                else {
+                    agentSteps.clear()
+                    plan.steps.forEach { agentSteps.addLast(it) }
+                    processingCommand = true
+                    speak(plan.explanation + " এখন একে একে করছি।")
+                }
+                return
+            }
+        }
 
         if (awaitingClearNotesConfirmation) {
             if (hasAny(c, "হ্যাঁ", "হ্যা", "yes", "মুছে ফেল", "ঠিক আছে")) {
@@ -869,6 +899,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun runNextAgentStep() {
+        if (!active) {
+            agentSteps.clear()
+            processingCommand = false
+            return
+        }
+        val next = if (agentSteps.isEmpty()) null else agentSteps.removeFirst()
+        if (next == null) {
+            processingCommand = false
+            speak("পরিকল্পনার সব ধাপ শেষ হয়েছে।")
+            return
+        }
+        updateNotification("Jarvis পরিকল্পনা: ধাপ চলছে — $next")
+        handleCommand(next)
     }
 
     /** True if any of the needles appear in the lowercased command. */
@@ -1629,6 +1675,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         active = false
         processingCommand = false
+        agentSteps.clear()
         conversationMode = false
         handler.removeCallbacksAndMessages(null)
         recognitionWatchdog?.let { handler.removeCallbacks(it) }
