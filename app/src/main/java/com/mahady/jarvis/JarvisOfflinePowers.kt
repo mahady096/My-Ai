@@ -39,7 +39,7 @@ object JarvisOfflinePowers {
             val today = LocalDate.now()
             if (birth.isAfter(today)) return "জন্মতারিখ ভবিষ্যতের হতে পারে না।"
             val age = Period.between(birth, today)
-            return "বয়স \${age.years} বছর, \${age.months} মাস এবং \${age.days} দিন।"
+            return "বয়স ${age.years} বছর, ${age.months} মাস এবং ${age.days} দিন।"
         }
         if (text.startsWith("দিনের পার্থক্য ") || text.startsWith("date difference ")) {
             val prefix = if (text.startsWith("date difference ")) "date difference " else "দিনের পার্থক্য "
@@ -48,7 +48,7 @@ object JarvisOfflinePowers {
             val first = parseDate(dates[0])
             val second = parseDate(dates[1])
             if (first == null || second == null) return "তারিখ বুঝতে পারিনি। দিন-মাস-বছর ফরম্যাট ব্যবহার করুন।"
-            return "দুই তারিখের ব্যবধান \${kotlin.math.abs(ChronoUnit.DAYS.between(first, second))} দিন।"
+            return "দুই তারিখের ব্যবধান ${kotlin.math.abs(ChronoUnit.DAYS.between(first, second))} দিন।"
         }
 
         fun match(pattern: String) = Regex(pattern).find(text)
