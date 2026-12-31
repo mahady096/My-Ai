@@ -356,7 +356,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "গান চালাও", "play song", "play music",
             "নোটিফিকেশন", "notification", "মনে রাখো", "মনে রেখো", "মনে করিয়ে", "মনে করিয়ে", "রিমাইন্ডার", "remind me", "remember",
             "কাজ যোগ", "কাজের তালিকা", "আমার কাজ", "কাজ শেষ", "to do", "todo", "add task", "list tasks",
-            "ক্যালকুলেট", "হিসাব কর", "হিসাব করে", "শতাংশ", "পারসেন্ট", "গুণ", "ভাগ", "সরল সুদ", "simple interest", "ইএমআই", "emi", "পাওয়ার", "powers", "বয়স", "বয়স", "age ", "দিনের পার্থক্য", "date difference", "শব্দ গণনা কর", "word count"
+            "ক্যালকুলেট", "হিসাব কর", "হিসাব করে", "শতাংশ", "পারসেন্ট", "গুণ", "ভাগ", "সরল সুদ", "simple interest", "ইএমআই", "emi", "পাওয়ার", "powers", "বয়স", "বয়স", "age ", "দিনের পার্থক্য", "date difference", "শব্দ গণনা কর", "word count", "পরিকল্পনা করে করো", "একাধিক কাজ করো", "plan and do"
         )
         return keys.any { c.contains(it) }
     }
