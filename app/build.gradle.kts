@@ -1,10 +1,11 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+dependencies {
     // On-device streaming speech recognition; Bengali model is downloaded separately.
-    dependencies {
-        implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
-    }
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
 }
 
 android {
