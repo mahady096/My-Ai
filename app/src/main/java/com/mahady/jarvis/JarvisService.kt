@@ -186,7 +186,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             // Prefer on-device speech when the phone supports it; if the
                             // installed offline recognizer cannot handle this locale, fall
                             // back to Android's regular recognizer instead of getting stuck.
-                            if (usingOnDeviceRecognizer && error != SpeechRecognizer.ERROR_NO_MATCH) {
+                            if (usingOnDeviceRecognizer) {
                                 usingOnDeviceRecognizer = false
                                 onDeviceRecognizerFailed = true
                                 resetRecognizer()
