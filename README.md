@@ -74,3 +74,10 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - The first version only sequences existing local to-do and offline calculation/date/text tools. Unsupported steps are rejected before any step runs.
 - Steps are spoken one at a time; no arbitrary code, banking, payment, OTP, password, or automatic message sending is part of this planner.
 - Wake-word and background listening behavior are unchanged.
+
+
+## Voice fallback hardening (v1.2.2)
+
+- If Android's on-device speech recognizer returns any recognition error, including `ERROR_NO_MATCH`, Jarvis switches to the regular Android speech recognizer for the rest of that service session.
+- This avoids repeatedly selecting an on-device engine that may not support the configured Bengali locale. The fallback depends on the speech services installed on the phone and may use network access.
+- Wake-word aliases are kept specific; generic words such as “service” are not treated as wake words.
