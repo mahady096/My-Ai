@@ -66,3 +66,11 @@ See [docs/INTENT_ROUTER.md](docs/INTENT_ROUTER.md) for how system commands are s
 - Password-field contents are excluded from screen summaries.
 - Numbered taps and text-based taps block obvious Send, Delete, Payment, Purchase, OTP, PIN and Password labels. Review sensitive actions yourself on screen.
 - This is the first local screen-agent foundation; full AI planning and screenshot-based vision are separate future stages.
+
+## Safe multi-step offline agent (v1.2.0)
+
+- Say: পরিকল্পনা করে করো কাজ যোগ করো বাজার করা তারপর আমার কাজ কী to ask Jarvis to validate and run a short sequence.
+- Supports 2–4 steps per plan, separated by তারপর, এরপর, or then.
+- The first version only sequences existing local to-do and offline calculation/date/text tools. Unsupported steps are rejected before any step runs.
+- Steps are spoken one at a time; no arbitrary code, banking, payment, OTP, password, or automatic message sending is part of this planner.
+- Wake-word and background listening behavior are unchanged.
