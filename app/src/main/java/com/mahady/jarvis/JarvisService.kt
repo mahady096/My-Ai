@@ -39,6 +39,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var usingOnDeviceRecognizer = false
+    // Keep the fallback choice for this service session to avoid retrying a failed on-device engine.
+    private var onDeviceRecognizerFailed = false
     private lateinit var tts: TextToSpeech
     private var active = false
     private var waitingForWakeWord = true
@@ -158,7 +160,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         try {
             if (recognizer == null) {
-                val canUseOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                val canUseOnDevice = !onDeviceRecognizerFailed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
                 usingOnDeviceRecognizer = canUseOnDevice
                 recognizer = if (canUseOnDevice) {
@@ -186,6 +188,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             // back to Android's regular recognizer instead of getting stuck.
                             if (usingOnDeviceRecognizer && error != SpeechRecognizer.ERROR_NO_MATCH) {
                                 usingOnDeviceRecognizer = false
+                                onDeviceRecognizerFailed = true
                                 resetRecognizer()
                                 updateNotification("অফলাইন ভয়েস শনাক্তকরণ পাওয়া যায়নি — সাধারণ ভয়েস ইঞ্জিনে চেষ্টা করছি")
                                 if (active) handler.postDelayed({ startListening() }, 700)
