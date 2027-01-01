@@ -17,8 +17,8 @@ android {
         applicationId = "com.mahady.jarvis"
         minSdk = 26
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.3.0"
+        versionCode = 37
+        versionName = "1.4.0"
     }
 
     compileOptions {
