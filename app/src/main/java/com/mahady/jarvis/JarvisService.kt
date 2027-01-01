@@ -55,6 +55,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var processingCommand = false
     private val agentSteps = java.util.ArrayDeque<String>()
     private var agentRuntime: JarvisAgentRuntime? = null
+    private var agentPausedForUser = false
     private var ttsReady = false
     private var selectedVoiceStatus = ""
     private var pendingSpeech: String? = null
@@ -85,7 +86,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onDone(utteranceId: String?) {
                 if (!active) return
                 handler.post {
-                    if (agentRuntime != null && !processingCommand) {
+                    if (agentPausedForUser) {
+                        handler.postDelayed({ startListening() }, 600)
+                    } else if (agentRuntime != null && !processingCommand) {
                         agentRuntime?.completeCurrent(true, "ধাপের কমান্ড হ্যান্ডলার উত্তর দিয়েছে")
                         runNextAgentStep()
                     } else if (processingCommand) {
@@ -100,7 +103,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 handler.post {
                     if (agentRuntime != null && !processingCommand) {
                         agentRuntime?.completeCurrent(false, "ভয়েস উত্তর সম্পন্ন হয়নি")
-                        speak("এই ধাপের ফল নিশ্চিত করতে পারিনি। পরের ধাপে যেতে চাইলে বলুন চালিয়ে যাও।")
+                        agentPausedForUser = true
+                        speak("এই ধাপের ফল নিশ্চিত করতে পারিনি। পরের ধাপে যেতে চাইলে বলুন চালিয়ে যাও, বন্ধ করতে চাইলে বলুন থামো।")
                     } else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 900)
@@ -427,6 +431,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val command = raw.trim()
         val c = command.lowercase(Locale.ROOT)
         val compact = c.replace(Regex("[\\s\\u200B]+"), "")
+
+        if (agentPausedForUser) {
+            when {
+                hasAny(c, "চালিয়ে যাও", "চালিয়ে যাও", "চালু রাখো", "continue", "চালিয়ে", "চালিয়ে") -> {
+                    agentRuntime?.skipCurrent()
+                    agentPausedForUser = false
+                    runNextAgentStep()
+                }
+                hasAny(c, "থামো", "বন্ধ কর", "বাতিল", "cancel", "stop") -> {
+                    agentSteps.clear()
+                    agentRuntime?.stop()
+                    agentRuntime = null
+                    agentPausedForUser = false
+                    speak("Agent Mode থামিয়ে দিয়েছি।")
+                }
+                else -> speak("এই ধাপের ফল নিশ্চিত করতে পারিনি। চালিয়ে যেতে বলুন চালিয়ে যাও, অথবা থামতে বলুন থামো।")
+            }
+            return
+        }
 
         if (!awaitingClearNotesConfirmation && !awaitingCallConfirmation && !awaitingAlarmTime &&
             !awaitingWhatsAppContact && !awaitingWhatsAppMessage && !awaitingWhatsAppSendConfirmation) {
