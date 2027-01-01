@@ -178,6 +178,64 @@ class MainActivity : Activity() {
         root.addView(voiceCard)
         root.addView(space(14))
 
+        val offlineCard = card()
+        offlineCard.addView(label("বাংলা Offline Voice", 17f, Color.WHITE, true))
+        offlineCard.addView(label(
+            "মডেল একবার ডাউনলোড করলে বাংলা কথাকে ফোনেই লেখায় রূপান্তর করবে। প্রায় ৯০ MB ডেটা লাগতে পারে। AI প্রশ্ন ও ইন্টারনেট-নির্ভর কাজের জন্য নেট লাগবে।",
+            12f, muted, false
+        ).apply { setPadding(0, dp(7), 0, dp(10)) })
+        val offlinePrefs = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+        val offlineStatus = label(
+            if (JarvisBanglaModelManager(this).isInstalled) "মডেল ইনস্টল করা আছে।" else "মডেল এখনো ডাউনলোড হয়নি।",
+            12f, cyan, false
+        )
+        offlineCard.addView(offlineStatus)
+        val offlineDownload = actionButton("⬇  বাংলা Offline Model ডাউনলোড", Color.rgb(31, 48, 72), Color.WHITE) {
+            offlineDownload.isEnabled = false
+            offlineStatus.text = "মডেল ডাউনলোড হচ্ছে: 0%"
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            JarvisBanglaModelManager(this).downloadAndInstall(
+                onProgress = { progress -> mainHandler.post { offlineStatus.text = "মডেল ডাউনলোড হচ্ছে: $progress%" } },
+                onComplete = { result -> mainHandler.post {
+                    offlineDownload.isEnabled = true
+                    if (result.isSuccess) {
+                        offlineStatus.text = "মডেল ইনস্টল হয়েছে। Offline Voice চালু করতে নিচের বাটনে চাপ দিন।"
+                    } else {
+                        offlineStatus.text = "ডাউনলোড ব্যর্থ: ${result.exceptionOrNull()?.message ?: "আবার চেষ্টা করুন"}"
+                    }
+                } }
+            )
+        }
+        offlineCard.addView(offlineDownload)
+        val offlineToggle = actionButton(
+            if (offlinePrefs.getBoolean("offline_bangla_enabled", false)) "✓  Offline Voice চালু আছে" else "Offline Voice চালু করুন",
+            cyan, bg
+        ) {
+            val manager = JarvisBanglaModelManager(this)
+            if (!manager.isInstalled) {
+                offlineStatus.text = "আগে বাংলা Offline Model ডাউনলোড করুন।"
+            } else {
+                val enabled = !offlinePrefs.getBoolean("offline_bangla_enabled", false)
+                offlinePrefs.edit().putBoolean("offline_bangla_enabled", enabled).apply()
+                offlineToggle.text = if (enabled) "✓  Offline Voice চালু আছে" else "Offline Voice বন্ধ আছে"
+                val serviceIntent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_RESTART_VOICE)
+                try {
+                    startService(serviceIntent)
+                    offlineStatus.text = if (enabled) "Offline Voice চালু করার চেষ্টা হচ্ছে। নোটিফিকেশনে অবস্থা দেখুন।" else "সাধারণ ভয়েস ইঞ্জিন চালু করার চেষ্টা হচ্ছে।"
+                } catch (_: Exception) {
+                    offlineStatus.text = "Jarvis আগে চালু করুন, তারপর আবার চেষ্টা করুন।"
+                }
+            }
+        }
+        val offlineToggleParams = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) }
+        offlineCard.addView(offlineToggle, offlineToggleParams)
+        offlineCard.addView(label(
+            "মডেল ডাউনলোডের সময় ইন্টারনেট চালু রাখুন। Offline Voice চালু থাকলে এটি মাইক্রোফোন ব্যবহার করবে; একই সময়ে Android SpeechRecognizer বন্ধ থাকবে।",
+            11f, muted, false
+        ).apply { setPadding(0, dp(9), 0, 0) })
+        root.addView(offlineCard)
+        root.addView(space(14))
+
         val permissions = card()
         permissions.addView(label("ফোন কন্ট্রোল", 17f, Color.WHITE, true))
         permissions.addView(label("স্ক্রিন পড়া, স্ক্রল করা ও দৃশ্যমান বাটনে চাপ দেওয়ার জন্য Accessibility অনুমতি প্রয়োজন।", 13f, muted, false).apply { setPadding(0, dp(7), 0, dp(12)) })
