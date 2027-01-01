@@ -63,7 +63,6 @@ class JarvisAgentRuntime private constructor(
     }
 
     fun stop() {
-        pending.clear()
         current = null
         state = State.STOPPED
     }
