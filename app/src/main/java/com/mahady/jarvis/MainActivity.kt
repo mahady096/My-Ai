@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private val audioRequest = 71
     private val notificationRequest = 72
     private val cameraRequest = 73
+    private val smsRequest = 75
     private val bg = Color.rgb(7, 14, 29)
     private val panel = Color.rgb(17, 29, 49)
     private val cyan = Color.rgb(77, 215, 255)
@@ -323,6 +324,36 @@ class MainActivity : Activity() {
         root.addView(memoryCard)
         root.addView(space(14))
 
+        val smsQueueCard = card()
+        smsQueueCard.addView(label("SMS Offline Queue", 17f, Color.WHITE, true))
+        smsQueueCard.addView(label("ভয়েসে SMS বলুন। Jarvis প্রাপক ও লেখা পড়ে নিশ্চিতকরণ নেবে। অনুমতি থাকলে নেটওয়ার্ক ফিরে এলে Queue থেকে পাঠানোর চেষ্টা করবে।", 12f, muted, false).apply {
+            setPadding(0, dp(7), 0, dp(10))
+        })
+        val smsPermissionStatus = label(
+            if (checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) "● SMS পাঠানোর অনুমতি চালু" else "○ SMS পাঠানোর অনুমতি প্রয়োজন",
+            12f, cyan, false
+        )
+        smsQueueCard.addView(smsPermissionStatus)
+        val smsPermissionButton = actionButton("SMS পাঠানোর অনুমতি দিন", Color.rgb(31, 48, 72), Color.WHITE) {
+            if (checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+                JarvisSmsQueue.schedule(this)
+                smsPermissionStatus.text = "● SMS পাঠানোর অনুমতি চালু"
+            } else requestPermissions(arrayOf(Manifest.permission.SEND_SMS), smsRequest)
+        }
+        smsPermissionButton.layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) }
+        smsQueueCard.addView(smsPermissionButton)
+        val smsQueueStatus = label(JarvisSmsQueue.summary(this), 12f, Color.rgb(218, 228, 241), false)
+        smsQueueStatus.setPadding(0, dp(10), 0, dp(4))
+        smsQueueCard.addView(smsQueueStatus)
+        val refreshSmsQueue = actionButton("Queue-এর অবস্থা রিফ্রেশ", Color.rgb(31, 48, 72), Color.WHITE) {
+            smsQueueStatus.text = JarvisSmsQueue.summary(this)
+            smsPermissionStatus.text = if (checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) "● SMS পাঠানোর অনুমতি চালু" else "○ SMS পাঠানোর অনুমতি প্রয়োজন"
+        }
+        refreshSmsQueue.layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
+        smsQueueCard.addView(refreshSmsQueue)
+        root.addView(smsQueueCard)
+        root.addView(space(14))
+
         val taskCard = card()
         taskCard.addView(label("কাজের তালিকা", 17f, Color.WHITE, true))
         val pendingTasks = JarvisTaskStore.list(this)
@@ -365,7 +396,7 @@ class MainActivity : Activity() {
         }
         root.addView(commands)
         root.addView(space(18))
-        root.addView(label("Jarvis AI  •  Version 1.4.1", 11f, muted, false).apply { gravity = Gravity.CENTER })
+        root.addView(label("Jarvis AI  •  Version 1.4.2", 11f, muted, false).apply { gravity = Gravity.CENTER })
         root.addView(label("কিছু কাজের জন্য ইন্টারনেট প্রয়োজন। ফোন নিয়ন্ত্রণে দেওয়া অনুমতিগুলো আপনার নিয়ন্ত্রণে থাকবে।", 11f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(7), dp(8), 0)
