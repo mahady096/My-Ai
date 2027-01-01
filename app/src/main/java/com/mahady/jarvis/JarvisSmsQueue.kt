@@ -48,6 +48,17 @@ object JarvisSmsQueue {
     }
 
     fun schedule(context: Context) {
+        // A previously permission-blocked item becomes eligible only after the user grants SMS access.
+        synchronized(lock) {
+            val data = read(context)
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                if (item.optString("status") == "NEEDS_PERMISSION") {
+                    item.put("status", "PENDING").put("detail", "SMS অনুমতি পাওয়া গেছে; পাঠানোর অপেক্ষায়")
+                }
+            }
+            save(context, data)
+        }
         val request = OneTimeWorkRequestBuilder<JarvisSmsWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
