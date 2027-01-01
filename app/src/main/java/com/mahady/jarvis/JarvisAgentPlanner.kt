@@ -1,18 +1,18 @@
 package com.mahady.jarvis
 
-/** Deterministic on-device planner for safe, locally supported commands. */
+/** Safe on-device task planner. Cloud reasoning is deliberately separate from execution. */
 object JarvisAgentPlanner {
     data class Plan(val steps: List<String>, val explanation: String)
 
     fun create(raw: String): Plan? {
         val input = raw.trim()
-        val prefix = listOf("পরিকল্পনা করে করো", "একাধিক কাজ করো", "plan and do")
+        val prefix = listOf("পরিকল্পনা করে করো", "একাধিক কাজ করো", "এজেন্ট মোডে করো", "নিজে পরিকল্পনা করে", "plan and do", "agent mode")
             .firstOrNull { input.lowercase().startsWith(it) } ?: return null
         val body = input.substring(prefix.length).trim().trimStart(':', ',', ' ')
         if (body.isBlank()) return Plan(emptyList(), "কাজগুলো বলুন।")
         val steps = body.split(Regex("(?i)\\s+(?:তারপর|এরপর|then)\\s+"))
             .map { it.trim().trimEnd('.', '।', ' ') }.filter { it.isNotBlank() }
-        if (steps.size !in 2..4) return Plan(emptyList(), "একবারে ২ থেকে ৪টি ধাপ দিন। প্রতিটি ধাপের মাঝে তারপর বলুন।")
+        if (steps.size !in 2..6) return Plan(emptyList(), "একবারে ২ থেকে ৬টি ধাপ দিন। প্রতিটি ধাপের মাঝে তারপর বলুন।")
         val unsafe = steps.firstOrNull { containsSensitiveAction(it) }
         if (unsafe != null) return Plan(emptyList(), "পরিকল্পনায় সংবেদনশীল কাজ আছে। নিরাপত্তার জন্য এই ধাপগুলো স্বয়ংক্রিয়ভাবে করিনি; নিজে স্ক্রিনে যাচাই করুন।")
         val unsupported = steps.firstOrNull { !isSupported(it) }
