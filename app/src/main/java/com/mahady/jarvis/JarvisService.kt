@@ -85,8 +85,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onDone(utteranceId: String?) {
                 if (!active) return
                 handler.post {
-                    if (agentRuntime != null) runNextAgentStep()
-                    else if (processingCommand) {
+                    if (agentRuntime != null && !processingCommand) {
+                        agentRuntime?.completeCurrent(true, "ধাপের কমান্ড হ্যান্ডলার উত্তর দিয়েছে")
+                        runNextAgentStep()
+                    } else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 600)
                     } else handler.postDelayed({ startListening() }, 600)
@@ -96,8 +98,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onError(utteranceId: String?) {
                 if (!active) return
                 handler.post {
-                    if (agentRuntime != null) runNextAgentStep()
-                    else if (processingCommand) {
+                    if (agentRuntime != null && !processingCommand) {
+                        agentRuntime?.completeCurrent(false, "ভয়েস উত্তর সম্পন্ন হয়নি")
+                        speak("এই ধাপের ফল নিশ্চিত করতে পারিনি। পরের ধাপে যেতে চাইলে বলুন চালিয়ে যাও।")
+                    } else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 900)
                     } else handler.postDelayed({ startListening() }, 900)
@@ -439,7 +443,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     agentRuntime = runtime
                     agentSteps.clear()
                     plan.steps.forEach { agentSteps.addLast(it) }
-                    processingCommand = true
+                    processingCommand = false
                     speak(plan.explanation + " Agent Mode চালু। প্রতিটি ধাপ ধারাবাহিকভাবে চালাব।")
                 }
                 return
@@ -997,15 +1001,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val runtime = agentRuntime
-        val step = runtime?.next()
-        if (step == null) {
+        if (runtime == null || agentSteps.isEmpty()) {
             agentSteps.clear()
             agentRuntime = null
             processingCommand = false
-            speak("পরিকল্পনার সব ধাপ চালানো হয়েছে। অ্যাপের ফলাফল একবার দেখে নিন; কোনো ধাপ ব্যর্থ হলে সেটি আবার বলুন।")
+            speak("পরিকল্পনার ধাপগুলো শেষ হয়েছে। অ্যাপের ফলাফল একবার দেখে নিন।")
             return
         }
-        if (agentSteps.isNotEmpty()) agentSteps.removeFirst()
+        val command = agentSteps.removeFirst()
+        val step = runtime.beginStep(command)
+        if (step == null) {
+            agentRuntime = null
+            agentSteps.clear()
+            processingCommand = false
+            speak("Agent Mode থামানো হয়েছে।")
+            return
+        }
         val screen = JarvisAccessibilityService.instance?.readVisibleScreen()
         runtime.observe(screen)
         updateNotification("Jarvis Agent: ধাপ ${step.index} — ${step.command}")
