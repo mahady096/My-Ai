@@ -930,10 +930,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             hasAny(c, "প্লে স্টোর", "play store", "প্লেস্টোর") -> openApp("com.android.vending", "প্লে স্টোর")
 
             // ---- Generic open app ----
-            c.startsWith("খোলো ") || c.startsWith("open ") || c.startsWith("চালু কর ") ||
-                c.startsWith("অ্যাপ খোলো ") || c.startsWith("অ্যাপ চালু ") -> {
-                val name = command.substringAfter(' ').trim()
-                    .removePrefix("অ্যাপ").trim()
+            c.startsWith("খোলো ") || c.startsWith("খুলো ") || c.startsWith("open ") ||
+                c.startsWith("চালু কর ") || c.startsWith("অ্যাপ খোলো ") ||
+                c.startsWith("অ্যাপ চালু ") ||
+                (c.startsWith("অ্যাপ ") && (c.endsWith(" খোলো") || c.endsWith(" খুলে দাও"))) -> {
+                val name = command
+                    .replace(Regex("(?i)^\\s*(?:অ্যাপ\\s+)?(?:খোলো|খুলো|open|চালু কর)\\s*"), "")
+                    .replace(Regex("(?i)^\\s*অ্যাপ\\s+"), "")
+                    .replace(Regex("(?i)\\s+(?:খোলো|খুলো|খুলে দাও)$"), "")
+                    .trim()
                 if (name.isBlank()) speak("কোন অ্যাপ খুলব?") else openInstalledAppByName(name)
             }
 
