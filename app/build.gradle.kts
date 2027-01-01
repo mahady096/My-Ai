@@ -7,6 +7,7 @@ dependencies {
     // On-device streaming speech recognition; Bengali model is downloaded separately.
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 }
 
 android {
@@ -17,8 +18,8 @@ android {
         applicationId = "com.mahady.jarvis"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.4.1"
+        versionCode = 39
+        versionName = "1.4.2"
     }
 
     compileOptions {
