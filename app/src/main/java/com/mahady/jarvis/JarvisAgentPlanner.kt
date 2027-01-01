@@ -20,6 +20,8 @@ object JarvisAgentPlanner {
         return Plan(steps, "পরিকল্পনায় ${steps.size}টি ধাপ আছে।")
     }
 
+    internal fun containsSensitiveActionForRuntime(raw: String): Boolean = containsSensitiveAction(raw)
+
     private fun containsSensitiveAction(raw: String): Boolean {
         val c = raw.lowercase().trim()
         return listOf(
