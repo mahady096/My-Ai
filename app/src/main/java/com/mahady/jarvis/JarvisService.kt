@@ -85,7 +85,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onDone(utteranceId: String?) {
                 if (!active) return
                 handler.post {
-                    if (agentSteps.isNotEmpty()) runNextAgentStep()
+                    if (agentRuntime != null) runNextAgentStep()
                     else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 600)
@@ -96,7 +96,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onError(utteranceId: String?) {
                 if (!active) return
                 handler.post {
-                    if (agentSteps.isNotEmpty()) runNextAgentStep()
+                    if (agentRuntime != null) runNextAgentStep()
                     else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 900)
@@ -1008,7 +1008,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (agentSteps.isNotEmpty()) agentSteps.removeFirst()
         val screen = JarvisAccessibilityService.instance?.readVisibleScreen()
         runtime.observe(screen)
-        updateNotification("Jarvis Agent: ধাপ ${step.index} / $next")
+        updateNotification("Jarvis Agent: ধাপ ${step.index} — ${step.command}")
         handleCommand(step.command)
     }
 
