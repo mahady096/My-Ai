@@ -75,7 +75,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var pendingCallNumber = ""
     private var pendingCallName = ""
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
-    private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-ai"
+    private val jarvisFunctionUrl = "https://kkocmncleozesuvaumoz.supabase.co/functions/v1/jarvis-brain"
 
     override fun onCreate() {
         super.onCreate()
