@@ -190,7 +190,8 @@ class MainActivity : Activity() {
             12f, cyan, false
         )
         offlineCard.addView(offlineStatus)
-        val offlineDownload = actionButton("⬇  বাংলা Offline Model ডাউনলোড", Color.rgb(31, 48, 72), Color.WHITE) {
+        lateinit var offlineDownload: TextView
+        offlineDownload = actionButton("⬇  বাংলা Offline Model ডাউনলোড", Color.rgb(31, 48, 72), Color.WHITE) {
             offlineDownload.isEnabled = false
             offlineStatus.text = "মডেল ডাউনলোড হচ্ছে: 0%"
             val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -207,7 +208,8 @@ class MainActivity : Activity() {
             )
         }
         offlineCard.addView(offlineDownload)
-        val offlineToggle = actionButton(
+        lateinit var offlineToggle: TextView
+        offlineToggle = actionButton(
             if (offlinePrefs.getBoolean("offline_bangla_enabled", false)) "✓  Offline Voice চালু আছে" else "Offline Voice চালু করুন",
             cyan, bg
         ) {
