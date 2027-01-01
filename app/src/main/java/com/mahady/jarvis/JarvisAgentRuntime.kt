@@ -62,6 +62,12 @@ class JarvisAgentRuntime private constructor(
         }
     }
 
+    /** Discard an uncertain step only after the user explicitly says to continue. */
+    fun skipCurrent() {
+        current = null
+        if (state != State.STOPPED) state = State.READY
+    }
+
     fun stop() {
         current = null
         state = State.STOPPED
