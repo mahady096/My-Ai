@@ -54,6 +54,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var recognitionWatchdog: Runnable? = null
     private var processingCommand = false
     private val agentSteps = java.util.ArrayDeque<String>()
+    private var agentRuntime: JarvisAgentRuntime? = null
     private var ttsReady = false
     private var selectedVoiceStatus = ""
     private var pendingSpeech: String? = null
@@ -429,10 +430,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (plan != null) {
                 if (plan.steps.isEmpty()) speak(plan.explanation)
                 else {
+                    val runtime = JarvisAgentRuntime.create(command, plan.steps)
+                    if (runtime == null) {
+                        speak("নিরাপদ Agent পরিকল্পনা তৈরি করা যায়নি।")
+                        return
+                    }
+                    agentRuntime?.stop()
+                    agentRuntime = runtime
                     agentSteps.clear()
                     plan.steps.forEach { agentSteps.addLast(it) }
                     processingCommand = true
-                    speak(plan.explanation + " এখন একে একে করছি।")
+                    speak(plan.explanation + " Agent Mode চালু। প্রতিটি ধাপ ধারাবাহিকভাবে চালাব।")
                 }
                 return
             }
@@ -983,17 +991,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun runNextAgentStep() {
         if (!active) {
             agentSteps.clear()
+            agentRuntime?.stop()
+            agentRuntime = null
             processingCommand = false
             return
         }
-        val next = if (agentSteps.isEmpty()) null else agentSteps.removeFirst()
-        if (next == null) {
+        val runtime = agentRuntime
+        val step = runtime?.next()
+        if (step == null) {
+            agentSteps.clear()
+            agentRuntime = null
             processingCommand = false
-            speak("পরিকল্পনার সব ধাপ শেষ হয়েছে।")
+            speak("পরিকল্পনার সব ধাপ চালানো হয়েছে। অ্যাপের ফলাফল একবার দেখে নিন; কোনো ধাপ ব্যর্থ হলে সেটি আবার বলুন।")
             return
         }
-        updateNotification("Jarvis পরিকল্পনা: ধাপ চলছে — $next")
-        handleCommand(next)
+        if (agentSteps.isNotEmpty()) agentSteps.removeFirst()
+        val screen = JarvisAccessibilityService.instance?.readVisibleScreen()
+        runtime.observe(screen)
+        updateNotification("Jarvis Agent: ধাপ ${step.index} / $next")
+        handleCommand(step.command)
     }
 
     /** True if any of the needles appear in the lowercased command. */
