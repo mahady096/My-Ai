@@ -66,6 +66,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var awaitingAlarmTime = false
     private var awaitingClearNotesConfirmation = false
     private var awaitingCallConfirmation = false
+    private var awaitingSmsQueueConfirmation = false
+    private var pendingSmsQueueName = ""
+    private var pendingSmsQueueNumber = ""
+    private var pendingSmsQueueBody = ""
     private var pendingCallNumber = ""
     private var pendingCallName = ""
     private val supabasePublishableKey = "sb_publishable_uQoUykHcgOREOLADbFNALw_k7iWbrBH"
@@ -462,6 +466,23 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 awaitingCallConfirmation = false; pendingCallNumber = ""; pendingCallName = ""
                 speak("কল করা বাতিল করেছি।")
             } else speak("ডায়ালার খুলতে হ্যাঁ বলুন, বাতিল করতে না বলুন।")
+            return
+        }
+
+        if (awaitingSmsQueueConfirmation) {
+            if (hasAny(c, "হ্যাঁ", "হ্যা", "yes", "ঠিক আছে", "পাঠাও", "জমা রাখো")) {
+                awaitingSmsQueueConfirmation = false
+                val saved = JarvisSmsQueue.enqueue(this, pendingSmsQueueName, pendingSmsQueueNumber, pendingSmsQueueBody)
+                pendingSmsQueueName = ""; pendingSmsQueueNumber = ""; pendingSmsQueueBody = ""
+                if (saved) {
+                    JarvisSmsQueue.schedule(this)
+                    speak("SMS অনুমোদনসহ Queue-তে রেখেছি। নেটওয়ার্ক থাকলে পাঠানোর চেষ্টা করব। পাঠানো হয়েছে কি না Queue-তে অবস্থা দেখুন।")
+                } else speak("SMS Queue-তে সংরক্ষণ করা যায়নি।")
+            } else if (hasAny(c, "না", "বাতিল", "বাদ", "cancel", "থামো")) {
+                awaitingSmsQueueConfirmation = false
+                pendingSmsQueueName = ""; pendingSmsQueueNumber = ""; pendingSmsQueueBody = ""
+                speak("SMS Queue-তে রাখা বাতিল করেছি।")
+            } else speak("SMS Queue-তে রাখতে হলে হ্যাঁ বলুন, বাতিল করতে না বলুন।")
             return
         }
 
@@ -1259,11 +1280,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val contact = match.groupValues[1].trim().trim(' ', ',', '।')
         val message = match.groupValues[2].trim().trim(' ', ',', '।')
         if (contact.isBlank() || message.isBlank()) return false
-        openSmsDraftForContact(contact, message)
+        queueSmsForContact(contact, message)
         return true
     }
 
-    private fun openSmsDraftForContact(requested: String, message: String) {
+    private fun queueSmsForContact(requested: String, message: String) {
         if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             speak("SMS-এর প্রাপক খুঁজতে কন্টাক্ট অনুমতি প্রয়োজন।")
             return
@@ -1289,14 +1310,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 0 -> speak("$requested নামে কোনো কন্টাক্ট খুঁজে পাইনি।")
                 1 -> {
                     val (name, number) = matches.first()
-                    speak("$name-এর SMS খসড়া খুলছি। মেসেজ দেখে Send চাপুন।")
-                    handler.postDelayed({
-                        try {
-                            startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
-                                .putExtra("sms_body", message)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } catch (_: Exception) { speak("SMS অ্যাপ খোলা যায়নি।") }
-                    }, 500)
+                    pendingSmsQueueName = name
+                    pendingSmsQueueNumber = number
+                    pendingSmsQueueBody = message
+                    awaitingSmsQueueConfirmation = true
+                    speak("$name-কে SMS পাঠানোর জন্য বলছেন: $message । নেটওয়ার্ক এলে পাঠানোর Queue-তে রাখব? নিশ্চিত হলে হ্যাঁ বলুন।")
                 }
                 else -> speak("$requested নামে একাধিক কন্টাক্ট পেয়েছি। পুরো নামটি বলুন।")
             }
