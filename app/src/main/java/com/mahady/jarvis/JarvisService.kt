@@ -32,12 +32,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_START = "com.mahady.jarvis.START"
         const val ACTION_STOP = "com.mahady.jarvis.STOP"
         const val ACTION_UPDATE_VOICE = "com.mahady.jarvis.UPDATE_VOICE"
+        const val ACTION_RESTART_VOICE = "com.mahady.jarvis.RESTART_VOICE"
         private const val CHANNEL_ID = "jarvis_voice_assistant"
         private const val NOTIFICATION_ID = 4101
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private var offlineAsr: JarvisBanglaOfflineAsr? = null
+    @Volatile private var offlineMode = false
     private var usingOnDeviceRecognizer = false
     // Keep the fallback choice for this service session to avoid retrying a failed on-device engine.
     private var onDeviceRecognizerFailed = false
@@ -110,6 +113,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             return START_STICKY
         }
+        if (intent?.action == ACTION_RESTART_VOICE && active) {
+            resetRecognizer()
+            offlineAsr?.stop()
+            offlineAsr = null
+            offlineMode = false
+            startVoiceEngine()
+            return START_STICKY
+        }
         if (!active) {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -119,9 +130,37 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             active = true
             waitingForWakeWord = true
-            startListening()
+            startVoiceEngine()
         }
         return START_STICKY
+    }
+
+    private fun startVoiceEngine() {
+        val enabled = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+            .getBoolean("offline_bangla_enabled", false)
+        if (enabled) {
+            val manager = JarvisBanglaModelManager(this)
+            if (manager.isInstalled) {
+                resetRecognizer()
+                offlineAsr = JarvisBanglaOfflineAsr(
+                    manager.modelDirectory,
+                    onFinalText = { words -> handler.post { processWords(words) } },
+                    onStatus = { message -> handler.post { updateNotification(message) } }
+                )
+                offlineMode = offlineAsr?.start() == true
+                if (offlineMode) {
+                    updateNotification("বাংলা Offline Voice চালু — Hey Jarvis বলুন")
+                    return
+                }
+                offlineAsr?.stop()
+                offlineAsr = null
+                updateNotification("Offline Voice চালু হয়নি — সাধারণ ভয়েসে চেষ্টা করছি")
+            } else {
+                updateNotification("Offline Model ডাউনলোড হয়নি — সাধারণ ভয়েস চালু")
+            }
+        }
+        offlineMode = false
+        startListening()
     }
 
     private fun createNotificationChannel() {
@@ -153,7 +192,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startListening() {
-        if (!active || listening || processingCommand) return
+        if (!active || offlineMode || listening || processingCommand) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             speak("এই ফোনে ভয়েস রিকগনিশন পাওয়া যাচ্ছে না।")
             return
@@ -1650,6 +1689,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null)
         recognitionWatchdog?.let { handler.removeCallbacks(it) }
         resetRecognizer()
+        offlineAsr?.stop()
+        offlineAsr = null
+        offlineMode = false
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -1683,6 +1725,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null)
         recognitionWatchdog?.let { handler.removeCallbacks(it) }
         try { recognizer?.destroy() } catch (_: Exception) {}
+        try { offlineAsr?.stop() } catch (_: Exception) {}
+        offlineAsr = null
         if (::tts.isInitialized) tts.shutdown()
         super.onDestroy()
     }
