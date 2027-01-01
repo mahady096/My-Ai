@@ -145,7 +145,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 offlineAsr = JarvisBanglaOfflineAsr(
                     manager.modelDirectory,
                     onFinalText = { words -> handler.post { processWords(words) } },
-                    onStatus = { message -> handler.post { updateNotification(message) } }
+                    onStatus = { message -> handler.post { updateNotification(message) } },
+                    onError = { message ->
+                        handler.post {
+                            if (active && offlineMode) {
+                                offlineMode = false
+                                try { offlineAsr?.stop() } catch (_: Exception) {}
+                                offlineAsr = null
+                                updateNotification("$message — সাধারণ ভয়েসে ফিরে যাচ্ছি")
+                                handler.postDelayed({ if (active) startListening() }, 500)
+                            }
+                        }
+                    }
                 )
                 offlineMode = offlineAsr?.start() == true
                 if (offlineMode) {
