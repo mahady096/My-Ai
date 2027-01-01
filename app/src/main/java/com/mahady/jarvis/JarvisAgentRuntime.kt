@@ -1,7 +1,5 @@
 package com.mahady.jarvis
 
-import java.util.ArrayDeque
-
 /**
  * Bounded execution state for Jarvis agent tasks.
  *
@@ -10,14 +8,12 @@ import java.util.ArrayDeque
  */
 class JarvisAgentRuntime private constructor(
     val goal: String,
-    steps: List<String>,
     val createdAtMs: Long
 ) {
     data class Step(val index: Int, val command: String, val attempt: Int = 1)
 
     enum class State { READY, RUNNING, WAITING_FOR_USER, COMPLETED, STOPPED }
 
-    private val pending = ArrayDeque<String>().apply { steps.forEach(::addLast) }
     private var current: Step? = null
     private var nextIndex = 1
     var state: State = State.READY
@@ -25,14 +21,8 @@ class JarvisAgentRuntime private constructor(
     val completedSteps = mutableListOf<String>()
     val observations = mutableListOf<String>()
 
-    fun next(): Step? {
-        if (state == State.STOPPED || state == State.COMPLETED || state == State.WAITING_FOR_USER) return null
-        val command = if (pending.isEmpty()) null else pending.removeFirst()
-        if (command == null) {
-            current = null
-            state = State.COMPLETED
-            return null
-        }
+    fun beginStep(command: String): Step? {
+        if (state == State.STOPPED || state == State.COMPLETED || state == State.WAITING_FOR_USER || command.isBlank()) return null
         val step = Step(nextIndex++, command)
         current = step
         state = State.RUNNING
@@ -63,7 +53,7 @@ class JarvisAgentRuntime private constructor(
             completedSteps.add(step.command)
             if (detail.isNotBlank()) observe(detail)
             current = null
-            state = if (pending.isEmpty()) State.COMPLETED else State.READY
+            state = State.READY
         } else {
             // Never blindly retry UI actions: a click/type may have succeeded even if
             // the app did not expose a reliable acknowledgement.
@@ -82,7 +72,7 @@ class JarvisAgentRuntime private constructor(
         fun create(goal: String, steps: List<String>): JarvisAgentRuntime? {
             if (goal.isBlank() || steps.size !in 2..6) return null
             if (steps.any { JarvisAgentPlanner.containsSensitiveActionForRuntime(it) }) return null
-            return JarvisAgentRuntime(goal.trim(), steps, System.currentTimeMillis())
+            return JarvisAgentRuntime(goal.trim(), System.currentTimeMillis())
         }
     }
 }
