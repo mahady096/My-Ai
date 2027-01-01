@@ -1631,7 +1631,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun askJarvisAI(message: String) {
         if (processingCommand) return
         processingCommand = true
-        speak("একটু ভাবছি")
+        updateNotification("Jarvis Brain-এর সঙ্গে সংযোগ করছি…")
         thread {
             var connection: HttpURLConnection? = null
             try {
@@ -1643,29 +1643,61 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("apikey", supabasePublishableKey)
                 }
-                // Tell the backend this is a chat/Q&A turn, not a device-control request.
-                // Local system intents are already handled before this call.
                 val body = JSONObject()
                     .put("message", message)
-                    .put("mode", "chat")
                     .put("locale", "bn-BD")
-                    .put("hint", "User is speaking to Jarvis. Answer helpfully in Bangla unless they used English. Do not invent phone actions; device control is handled on-device.")
+                    .put("hint", "Answer in the user's language. If phone actions are requested, return only supported safe commands in steps.")
                     .toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val responseText = stream.bufferedReader().use { it.readText() }
-                val json = JSONObject(responseText)
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val json = JSONObject(responseText.ifBlank { "{}" })
                 if (code !in 200..299) throw Exception(json.optString("error", "সার্ভার থেকে উত্তর পাওয়া যায়নি।"))
-                val reply = json.optString("reply", "দুঃখিত, উত্তর পাওয়া যায়নি।")
+
+                val reply = json.optString("reply", "").trim()
+                val rawSteps = json.optJSONArray("steps")
+                val proposedSteps = mutableListOf<String>()
+                if (rawSteps != null) {
+                    for (i in 0 until rawSteps.length()) {
+                        val step = rawSteps.optString(i).trim()
+                        if (step.isNotBlank()) proposedSteps.add(step)
+                    }
+                }
+
+                // Validate every cloud-proposed action against the same local allow-list
+                // used by explicit Agent Mode. Never execute arbitrary model output.
+                val validatedPlan = if (proposedSteps.size in 2..6) {
+                    JarvisAgentPlanner.create("agent mode " + proposedSteps.joinToString(" তারপর "))
+                } else null
+                val safeSteps = validatedPlan?.steps?.takeIf { it == proposedSteps }.orEmpty()
+
                 handler.post {
                     processingCommand = false
-                    speak(reply)
+                    if (safeSteps.size in 2..6) {
+                        val runtime = JarvisAgentRuntime.create(message, safeSteps)
+                        if (runtime == null) {
+                            speak(reply.ifBlank { "নিরাপদ পরিকল্পনা তৈরি করা যায়নি।" })
+                        } else {
+                            agentRuntime?.stop()
+                            agentRuntime = runtime
+                            agentSteps.clear()
+                            safeSteps.forEach { agentSteps.addLast(it) }
+                            agentPausedForUser = false
+                            speak((reply.ifBlank { "কাজের পরিকল্পনা তৈরি করেছি।" }) + " Agent Mode শুরু করছি।")
+                        }
+                    } else {
+                        // A single or unsupported proposed action is not auto-executed.
+                        val safeReply = if (proposedSteps.isNotEmpty() && reply.isBlank()) {
+                            "কাজটি স্বয়ংক্রিয়ভাবে চালানোর জন্য নিরাপদ ধাপ যাচাই করতে পারিনি।"
+                        } else reply.ifBlank { "দুঃখিত, উত্তর পাওয়া যায়নি।" }
+                        speak(safeReply)
+                    }
                 }
             } catch (e: Exception) {
                 handler.post {
                     processingCommand = false
-                    speak("ইন্টারনেট বা AI সার্ভারে সংযোগ নেই। এই কাজটি অফলাইনে করতে পারছি না। সময়, তারিখ, ব্যাটারি, ভলিউম, অ্যাপ খোলা, ডায়ালার এবং অ্যালার্ম অফলাইনে ব্যবহার করতে পারবেন।")
+                    speak("Jarvis Brain-এ সংযোগ করা যায়নি। ইন্টারনেট, Supabase Function এবং Gemini API Key পরীক্ষা করুন।")
                 }
             } finally {
                 connection?.disconnect()
