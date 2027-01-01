@@ -22,6 +22,7 @@ class JarvisBanglaOfflineAsr(
     private val modelDirectory: File,
     private val onFinalText: (String) -> Unit,
     private val onStatus: (String) -> Unit = {},
+    private val onError: (String) -> Unit = {},
 ) {
     companion object {
         const val SAMPLE_RATE = 16_000
@@ -107,7 +108,8 @@ class JarvisBanglaOfflineAsr(
         try {
             while (running) {
                 val count = audio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
-                if (count <= 0) continue
+                if (count < 0) throw IllegalStateException("AudioRecord read failed: $count")
+                if (count == 0) continue
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
                 while (asr.isReady(stream)) asr.decode(stream)
@@ -118,7 +120,12 @@ class JarvisBanglaOfflineAsr(
                 }
             }
         } catch (e: Exception) {
-            if (running) onStatus("Offline Voice সমস্যা: ${e.javaClass.simpleName}")
+            if (running) {
+                running = false
+                val reason = "Offline Voice মাইক্রোফোন/ইঞ্জিন সমস্যা: ${e.javaClass.simpleName}"
+                onStatus(reason)
+                onError(reason)
+            }
         } finally {
             try { stream.release() } catch (_: Exception) {}
         }
