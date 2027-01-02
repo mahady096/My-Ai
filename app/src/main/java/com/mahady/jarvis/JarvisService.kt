@@ -89,8 +89,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     if (agentPausedForUser) {
                         handler.postDelayed({ startListening() }, 600)
                     } else if (agentRuntime != null && !processingCommand) {
-                        agentRuntime?.completeCurrent(true, "ধাপের কমান্ড হ্যান্ডলার উত্তর দিয়েছে")
-                        runNextAgentStep()
+                        // Allow launched apps and accessibility trees to settle before verification.
+                        handler.postDelayed({
+                            if (!active || agentRuntime == null) return@postDelayed
+                            val after = JarvisAccessibilityService.instance?.readVisibleScreen().orEmpty()
+                            val verified = agentRuntime?.verifyCurrent(after)
+                            if (verified == false) {
+                                agentRuntime?.completeCurrent(false, "স্ক্রিনে প্রত্যাশিত পরিবর্তন দেখা যায়নি")
+                                agentPausedForUser = true
+                                speak("এই ধাপের কাজ স্ক্রিনে নিশ্চিত করতে পারিনি। অ্যাপটি ঠিকমতো হয়েছে কি না দেখুন; চালিয়ে যেতে বলুন চালিয়ে যাও, অথবা থামতে বলুন থামো।")
+                            } else {
+                                agentRuntime?.completeCurrent(true, if (verified == true) "স্ক্রিন পরিবর্তন যাচাই হয়েছে" else "স্থানীয় কমান্ড সম্পন্ন হয়েছে")
+                                runNextAgentStep()
+                            }
+                        }, 1000)
                     } else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 600)
@@ -1032,7 +1044,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val command = agentSteps.removeFirst()
-        val step = runtime.beginStep(command)
+        val screen = JarvisAccessibilityService.instance?.readVisibleScreen().orEmpty()
+        val step = runtime.beginStep(command, screen)
         if (step == null) {
             agentRuntime = null
             agentSteps.clear()
@@ -1040,9 +1053,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             speak("Agent Mode থামানো হয়েছে।")
             return
         }
-        val screen = JarvisAccessibilityService.instance?.readVisibleScreen()
         runtime.observe(screen)
         updateNotification("Jarvis Agent: ধাপ ${step.index} — ${step.command}")
+        if (JarvisAccessibilityService.instance == null &&
+            listOf("খোলো ", "খুলো ", "open ", "চালু কর ", "চাপ দাও", "ক্লিক কর", "টাচ কর",
+                "টাইপ কর", "লিখে দাও", "স্ক্রল", "scroll ", "পেছনে যাও", "ব্যাক যাও", "go back",
+                "হোমে যাও", "go home").any { step.command.lowercase().contains(it) }) {
+            runtime.completeCurrent(false, "Accessibility Service চালু নেই")
+            agentPausedForUser = true
+            speak("ফোন কন্ট্রোলের Accessibility অনুমতি চালু নেই। Jarvis ফোন কন্ট্রোল চালু করে আবার চালিয়ে যেতে বলুন।")
+            return
+        }
         handleCommand(step.command)
     }
 
