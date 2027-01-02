@@ -89,20 +89,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     if (agentPausedForUser) {
                         handler.postDelayed({ startListening() }, 600)
                     } else if (agentRuntime != null && !processingCommand) {
-                        // Allow launched apps and accessibility trees to settle before verification.
-                        handler.postDelayed({
-                            if (!active || agentRuntime == null) return@postDelayed
-                            val after = JarvisAccessibilityService.instance?.readVisibleScreen().orEmpty()
-                            val verified = agentRuntime?.verifyCurrent(after)
-                            if (verified == false) {
-                                agentRuntime?.completeCurrent(false, "স্ক্রিনে প্রত্যাশিত পরিবর্তন দেখা যায়নি")
-                                agentPausedForUser = true
-                                speak("এই ধাপের কাজ স্ক্রিনে নিশ্চিত করতে পারিনি। অ্যাপটি ঠিকমতো হয়েছে কি না দেখুন; চালিয়ে যেতে বলুন চালিয়ে যাও, অথবা থামতে বলুন থামো।")
-                            } else {
-                                agentRuntime?.completeCurrent(true, if (verified == true) "স্ক্রিন পরিবর্তন যাচাই হয়েছে" else "স্থানীয় কমান্ড সম্পন্ন হয়েছে")
-                                runNextAgentStep()
-                            }
-                        }, 1000)
+                        if (agentRuntime?.state != JarvisAgentRuntime.State.RUNNING) {
+                            // The initial plan announcement finishes before the first step starts.
+                            runNextAgentStep()
+                        } else {
+                            // Allow launched apps and accessibility trees to settle before verification.
+                            handler.postDelayed({
+                                if (!active || agentRuntime == null || agentPausedForUser) return@postDelayed
+                                val after = JarvisAccessibilityService.instance?.readVisibleScreen().orEmpty()
+                                val verified = agentRuntime?.verifyCurrent(after)
+                                if (verified == false) {
+                                    agentRuntime?.completeCurrent(false, "স্ক্রিনে প্রত্যাশিত পরিবর্তন দেখা যায়নি")
+                                    agentPausedForUser = true
+                                    speak("এই ধাপের কাজ স্ক্রিনে নিশ্চিত করতে পারিনি। অ্যাপটি ঠিকমতো হয়েছে কি না দেখুন; চালিয়ে যেতে বলুন চালিয়ে যাও, অথবা থামতে বলুন থামো।")
+                                } else {
+                                    agentRuntime?.completeCurrent(true, if (verified == true) "স্ক্রিন পরিবর্তন যাচাই হয়েছে" else "স্থানীয় কমান্ড সম্পন্ন হয়েছে")
+                                    runNextAgentStep()
+                                }
+                            }, 1000)
+                        }
                     } else if (processingCommand) {
                         processingCommand = false
                         handler.postDelayed({ startListening() }, 600)
